@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2023",
+    "sourceMap": true,
+    // Explicitos para que la salida sea siempre dist/main.js, sin depender de
+    // que TypeScript infiera la raiz a partir de los archivos incluidos.
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "strictBindCallApply": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "esModuleInterop": true,
+    "paths": {
+      "@comun/*": ["src/comun/*"],
+      "@modulos/*": ["src/modulos/*"]
+    }
+  },
+  // `prisma/` queda fuera del build: la semilla se ejecuta con ts-node. Si se
+  // compilara, la raiz inferida subiria un nivel y la salida seria dist/src/.
+  "exclude": ["node_modules", "dist", "prisma"]
+}

@@ -1,0 +1,596 @@
+// ---------------------------------------------------------------------------
+// Esquema de datos del CRM de Tickets
+//
+// Normalizado hasta la tercera forma normal (3FN):
+//
+//  1FN - Todos los atributos son atomicos. No hay listas ni campos
+//        multivaluados: un cliente con varios contactos usa la tabla
+//        `contactos`, no una columna con nombres separados por comas.
+//
+//  2FN - Toda clave primaria es un unico atributo (UUID), asi que no existen
+//        dependencias parciales. Los datos que dependian de una parte de una
+//        relacion se extrajeron a su propia tabla.
+//
+//  3FN - Ningun atributo no clave depende de otro atributo no clave:
+//        * `pais` dependia de `ciudad`, no del cliente  -> tablas Pais y Ciudad.
+//        * `categoria` era texto libre repetido         -> tabla CategoriaTicket.
+//        * los vencimientos de SLA dependian de la      -> se calculan desde
+//          prioridad a traves de la politica vigente       PoliticaSla (FK) y se
+//                                                          exponen en una vista.
+//
+// Atributos derivados: no se almacenan. `vencimientoRespuesta`,
+// `vencimientoResolucion` y `slaIncumplido` se obtienen de la vista
+// `vista_sla_ticket`, que los calcula a partir de datos base. Guardarlos seria
+// redundancia y abriria la puerta a que el valor almacenado y el real difieran.
+//
+// Otras decisiones:
+//  - Claves primarias UUID: no revelan volumen de negocio ni permiten
+//    enumerar registros desde la API.
+//  - Borrado logico en las entidades maestras: un ticket historico nunca debe
+//    quedar huerfano por dar de baja un cliente.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===========================================================================
+// ENUMERACIONES
+//
+// Se usan enums y no tablas de catalogo para los valores que forman parte de
+// las reglas del programa: la maquina de estados y el control de acceso hacen
+// ramificaciones sobre ellos, de modo que agregar un valor obliga a tocar
+// codigo de todas formas. Un catalogo en base de datos daria la falsa
+// impresion de ser configurable sin desplegar.
+// ===========================================================================
+
+/// Roles del sistema, usados por el control de acceso basado en roles (RBAC).
+/// Estan ordenados de menor a mayor autoridad; la jerarquia la aplica
+/// RolesGuardia.
+enum Rol {
+  /// Opera unicamente los tickets que tiene asignados.
+  AGENTE
+  /// Ve todo, reasigna tickets y consulta reportes.
+  SUPERVISOR
+  /// Recibe toda la informacion de tickets y las alertas de tickets estancados.
+  ADMINISTRADOR
+  /// Control total. No participa en la atencion de tickets: su funcion es
+  /// gobernar el sistema (sesiones, auditoria, forzar cierres y reaperturas).
+  SUPERADMIN
+}
+
+/// Tipo de notificacion, para que el frontend agrupe e ilustre cada aviso.
+enum TipoNotificacion {
+  /// Un ticket lleva demasiado tiempo sin cerrarse.
+  TICKET_ESTANCADO
+  /// Venció el plazo de resolucion del SLA.
+  SLA_VENCIDO
+  /// Se asigno un ticket al destinatario.
+  TICKET_ASIGNADO
+  /// Aviso general del sistema.
+  SISTEMA
+}
+
+/// Canal por el que se entrego una notificacion.
+enum CanalNotificacion {
+  /// Dentro de la aplicacion (campana de avisos).
+  APLICACION
+  /// Correo electronico.
+  CORREO
+}
+
+/// Ciclo de vida de un ticket. Las transiciones validas las define
+/// MaquinaEstadosTicket en el dominio, no la base de datos.
+enum EstadoTicket {
+  ABIERTO
+  EN_PROGRESO
+  EN_ESPERA // Esperando respuesta del cliente.
+  RESUELTO
+  CERRADO
+  CANCELADO
+}
+
+/// Prioridad del ticket. Determina que politica de SLA se le aplica.
+enum PrioridadTicket {
+  BAJA
+  MEDIA
+  ALTA
+  CRITICA
+}
+
+/// Canal por el que ingreso la solicitud.
+enum CanalOrigen {
+  CORREO
+  TELEFONO
+  PRESENCIAL
+  PORTAL_WEB
+  CHAT
+}
+
+/// Tipo de accion registrada en la auditoria.
+enum AccionHistorial {
+  CREACION
+  CAMBIO_ESTADO
+  CAMBIO_PRIORIDAD
+  REASIGNACION
+  COMENTARIO
+  ACTUALIZACION_DATOS
+  CIERRE
+  REAPERTURA
+}
+
+// ===========================================================================
+// CATALOGOS DE UBICACION
+//
+// La empresa opera solo en Ecuador, asi que no hay tabla de paises: guardar el
+// pais en cada ciudad seria repetir el mismo valor en todas las filas, sin
+// aportar nada. Si algun dia hubiera operacion en otro pais, se agrega la tabla
+// y una clave foranea en `ciudades`.
+//
+// El catalogo existe para evitar las anomalias del texto libre: "Guayaquil",
+// "guayaquil" y "Guayaquíl" contarian como tres ciudades distintas en los
+// reportes.
+// ===========================================================================
+
+model Ciudad {
+  id     String @id @default(uuid()) @db.Uuid
+  nombre String @unique @db.VarChar(100)
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  sucursales Sucursal[]
+  clientes   Cliente[]
+
+  @@map("ciudades")
+}
+
+/// Sucursal desde la que se atiende al cliente.
+///
+/// Es una entidad aparte de la ciudad, y no un campo suyo, porque una ciudad
+/// puede tener varias: Quito tiene Matriz, Carapungo y Quito Sur. Modelarla como
+/// atributo de la ciudad obligaria a duplicar la ciudad tres veces.
+model Sucursal {
+  id     String @id @default(uuid()) @db.Uuid
+  nombre String @unique @db.VarChar(120)
+
+  ciudadId String @map("ciudad_id") @db.Uuid
+  /// Restrict: borrar una ciudad con sucursales dejaria datos sin contexto.
+  ciudad   Ciudad @relation(fields: [ciudadId], references: [id], onDelete: Restrict)
+
+  direccion String? @db.VarChar(300)
+  telefono  String? @db.VarChar(30)
+  activa    Boolean @default(true)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  clientes Cliente[]
+
+  @@index([ciudadId, activa])
+  @@map("sucursales")
+}
+
+// ===========================================================================
+// CATALOGO DE CATEGORIAS DE TICKET
+//
+// Sustituye la columna de texto libre `tickets.categoria`. Con texto libre,
+// renombrar una categoria exigia actualizar todas las filas que la
+// mencionaban (anomalia de actualizacion) y las variantes de escritura
+// fragmentaban los reportes.
+// ===========================================================================
+
+model CategoriaTicket {
+  id          String  @id @default(uuid()) @db.Uuid
+  nombre      String  @unique @db.VarChar(100)
+  descripcion String? @db.VarChar(300)
+  activa      Boolean @default(true)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  tickets Ticket[]
+
+  @@map("categorias_ticket")
+}
+
+// ===========================================================================
+// POLITICAS DE SLA (versionadas)
+//
+// Se versionan con vigencia para que los tickets antiguos conserven los plazos
+// bajo los que se crearon. Sin versionado habria que elegir entre copiar los
+// plazos en cada ticket (redundancia) o falsear el historico al cambiar la
+// politica. La FK desde el ticket resuelve ambos problemas.
+// ===========================================================================
+
+model PoliticaSla {
+  id        String          @id @default(uuid()) @db.Uuid
+  prioridad PrioridadTicket
+
+  /// Minutos maximos para la primera respuesta.
+  minutosRespuesta Int @map("minutos_respuesta")
+  /// Minutos maximos para resolver.
+  minutosResolucion Int @map("minutos_resolucion")
+
+  vigenteDesde DateTime  @default(now()) @map("vigente_desde") @db.Timestamptz(3)
+  /// Nulo mientras la version esta vigente. Un indice unico parcial garantiza
+  /// que exista una sola version vigente por prioridad (ver migracion).
+  vigenteHasta DateTime? @map("vigente_hasta") @db.Timestamptz(3)
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  tickets Ticket[]
+
+  @@unique([prioridad, vigenteDesde])
+  @@index([prioridad, vigenteHasta])
+  @@map("politicas_sla")
+}
+
+// ===========================================================================
+// USUARIOS DEL SISTEMA (agentes, supervisores, administradores)
+// ===========================================================================
+
+model Usuario {
+  id             String    @id @default(uuid()) @db.Uuid
+  nombreCompleto String    @map("nombre_completo") @db.VarChar(150)
+
+  /// Nombre de acceso corto (ADM102, SGN102). Clave candidata natural: es la
+  /// segunda forma de identificarse, junto con el correo. Se compara sin
+  /// distinguir mayusculas al iniciar sesion.
+  nombreUsuario  String    @unique @map("nombre_usuario") @db.VarChar(60)
+
+  /// Correo de contacto y destino de las notificaciones.
+  correo         String    @unique @db.VarChar(180)
+  /// Hash bcrypt. La contrasena en claro nunca se persiste ni se registra.
+  claveHash      String    @map("clave_hash") @db.VarChar(72)
+  rol            Rol       @default(AGENTE)
+  activo         Boolean   @default(true)
+  ultimoAcceso   DateTime? @map("ultimo_acceso") @db.Timestamptz(3)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  ticketsAsignados   Ticket[]           @relation("TicketsAsignados")
+  ticketsCreados     Ticket[]           @relation("TicketsCreados")
+  comentarios        ComentarioTicket[]
+  registrosHistorial HistorialTicket[]
+  clientesAsignados  Cliente[]          @relation("EjecutivoCuenta")
+  notificaciones     Notificacion[]
+  sesiones           SesionUsuario[]
+  registrosAuditoria RegistroAuditoria[]
+
+  @@index([rol, activo])
+  @@map("usuarios")
+}
+
+// ===========================================================================
+// SESIONES
+//
+// Cada inicio de sesion crea una fila y su identificador viaja en el JWT (jti).
+// Esto convierte un token, que por definicion es autocontenido y no revocable,
+// en algo que si se puede invalidar: la estrategia comprueba la sesion en cada
+// peticion. Es lo que permite al SUPERADMIN cerrar la sesion de otra persona.
+// ===========================================================================
+
+model SesionUsuario {
+  id String @id @default(uuid()) @db.Uuid
+
+  usuarioId String  @map("usuario_id") @db.Uuid
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  /// Datos de origen, para reconocer un acceso sospechoso.
+  direccionIp   String? @map("direccion_ip") @db.VarChar(45)
+  agenteUsuario String? @map("agente_usuario") @db.VarChar(300)
+
+  expiraEn   DateTime  @map("expira_en") @db.Timestamptz(3)
+  /// Informado cuando la sesion se cierra o la revoca un administrador.
+  revocadaEn DateTime? @map("revocada_en") @db.Timestamptz(3)
+  /// Quien la revoco. Nulo si fue el propio usuario o expiro sola.
+  revocadaPorId String? @map("revocada_por_id") @db.Uuid
+
+  /// Ultima peticion atendida con esta sesion.
+  ultimaActividad DateTime @default(now()) @map("ultima_actividad") @db.Timestamptz(3)
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  @@index([usuarioId, revocadaEn])
+  @@index([expiraEn])
+  @@map("sesiones_usuario")
+}
+
+// ===========================================================================
+// NOTIFICACIONES
+// ===========================================================================
+
+model Notificacion {
+  id     String           @id @default(uuid()) @db.Uuid
+  tipo   TipoNotificacion
+  titulo String           @db.VarChar(200)
+  cuerpo String           @db.Text
+
+  /// Destinatario.
+  usuarioId String  @map("usuario_id") @db.Uuid
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  /// Ticket relacionado, si lo hay. Cascade: un aviso sobre un ticket
+  /// inexistente no tiene sentido.
+  ticketId String? @map("ticket_id") @db.Uuid
+  ticket   Ticket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  leidaEn DateTime? @map("leida_en") @db.Timestamptz(3)
+
+  /// Resultado del envio por correo. Nulo si no correspondia enviarlo.
+  correoEnviadoEn DateTime? @map("correo_enviado_en") @db.Timestamptz(3)
+  correoError     String?   @map("correo_error") @db.VarChar(500)
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  // Sostiene la consulta "mis notificaciones sin leer", la mas frecuente.
+  @@index([usuarioId, leidaEn, creadoEn])
+  @@index([ticketId])
+  @@map("notificaciones")
+}
+
+/// Alertas ya emitidas sobre un ticket.
+///
+/// Existe unicamente para dar idempotencia al vigilante programado: la
+/// restriccion unica [ticketId, tipo] impide que se avise dos veces por lo
+/// mismo. Sin ella, el proceso llenaria de correos la bandeja del administrador
+/// en cada ejecucion.
+model AlertaTicket {
+  id   String           @id @default(uuid()) @db.Uuid
+  tipo TipoNotificacion
+
+  ticketId String @map("ticket_id") @db.Uuid
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  /// Horas de antiguedad del ticket cuando se disparo la alerta.
+  horasAlEmitir Int @map("horas_al_emitir")
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  @@unique([ticketId, tipo])
+  @@map("alertas_ticket")
+}
+
+// ===========================================================================
+// AUDITORIA GLOBAL
+//
+// `historial_ticket` audita el ciclo de vida de un ticket. Esta tabla audita el
+// sistema entero: quien creo un cliente, quien desactivo un usuario, quien
+// revoco una sesion. Son dos alcances distintos y mezclarlos obligaria a
+// consultar movimientos de clientes filtrando por una columna de ticket nula.
+// Solo admite insercion.
+// ===========================================================================
+
+model RegistroAuditoria {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Verbo y ruta HTTP de la operacion.
+  metodo String @db.VarChar(10)
+  ruta   String @db.VarChar(300)
+
+  /// Entidad afectada, deducida de la ruta (tickets, clientes, usuarios...).
+  entidad   String  @db.VarChar(60)
+  entidadId String? @map("entidad_id") @db.VarChar(60)
+
+  codigoEstado Int @map("codigo_estado")
+
+  /// Autor. SetNull para no perder el registro si se borra el usuario: el
+  /// asiento de auditoria debe sobrevivir a su autor.
+  usuarioId String?  @map("usuario_id") @db.Uuid
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  /// Se conservan tambien el correo y el rol del momento: si el usuario cambia
+  /// de rol despues, el registro sigue reflejando con que autoridad actuo.
+  correoUsuario String? @map("correo_usuario") @db.VarChar(180)
+  rolUsuario    Rol?    @map("rol_usuario")
+
+  direccionIp String? @map("direccion_ip") @db.VarChar(45)
+
+  /// Cuerpo de la peticion, ya depurado de contrasenas y tokens.
+  cargaUtil Json? @map("carga_util")
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  @@index([creadoEn])
+  @@index([usuarioId, creadoEn])
+  @@index([entidad, entidadId])
+  @@map("registros_auditoria")
+}
+
+// ===========================================================================
+// CLIENTES (empresas) Y SUS CONTACTOS (personas)
+// ===========================================================================
+
+model Cliente {
+  id             String  @id @default(uuid()) @db.Uuid
+  razonSocial    String  @map("razon_social") @db.VarChar(200)
+  /// Identificador fiscal (RFC, NIT, CUIT segun el pais). Clave candidata.
+  identificacion String? @unique @db.VarChar(30)
+  correo         String? @db.VarChar(180)
+  telefono       String? @db.VarChar(30)
+  direccion      String? @db.VarChar(300)
+  notas          String? @db.Text
+
+  /// Ciudad del cliente, tomada del catalogo.
+  ciudadId String? @map("ciudad_id") @db.Uuid
+  ciudad   Ciudad? @relation(fields: [ciudadId], references: [id], onDelete: SetNull)
+
+  /// Sucursal que atiende a este cliente.
+  ///
+  /// Se guarda aparte de la ciudad y no se deduce de ella: un cliente de Milagro
+  /// puede ser atendido desde Guayaquil, y Quito tiene tres sucursales entre las
+  /// que hay que elegir.
+  sucursalId String?   @map("sucursal_id") @db.Uuid
+  sucursal   Sucursal? @relation(fields: [sucursalId], references: [id], onDelete: SetNull)
+
+  /// Ejecutivo de cuenta responsable. Opcional.
+  ejecutivoCuentaId String?  @map("ejecutivo_cuenta_id") @db.Uuid
+  ejecutivoCuenta   Usuario? @relation("EjecutivoCuenta", fields: [ejecutivoCuentaId], references: [id], onDelete: SetNull)
+
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en") @db.Timestamptz(3)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  contactos Contacto[]
+  tickets   Ticket[]
+
+  @@index([activo, razonSocial])
+  @@index([ejecutivoCuentaId])
+  @@index([ciudadId])
+  @@index([sucursalId])
+  @@map("clientes")
+}
+
+model Contacto {
+  id             String  @id @default(uuid()) @db.Uuid
+  nombreCompleto String  @map("nombre_completo") @db.VarChar(150)
+  cargo          String? @db.VarChar(120)
+  correo         String? @db.VarChar(180)
+  telefono       String? @db.VarChar(30)
+  /// Contacto principal de la cuenta. Un indice unico parcial impide que un
+  /// mismo cliente tenga dos principales activos (ver migracion).
+  esPrincipal    Boolean @default(false) @map("es_principal")
+
+  clienteId String  @map("cliente_id") @db.Uuid
+  cliente   Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en") @db.Timestamptz(3)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  tickets Ticket[]
+
+  @@index([clienteId, activo])
+  @@map("contactos")
+}
+
+// ===========================================================================
+// TICKETS
+//
+// Solo contiene hechos propios del ticket. Los plazos de SLA no se guardan:
+// se derivan de `creadoEn` y de la politica referenciada por `politicaSlaId`.
+// Las marcas `primeraRespuestaEn`, `resueltoEn` y `cerradoEn` si se almacenan,
+// porque son hechos observados y no calculables a partir de nada mas.
+// ===========================================================================
+
+model Ticket {
+  id String @id @default(uuid()) @db.Uuid
+
+  /// Folio legible (TCK-000001). Lo asigna una secuencia de Postgres, no la
+  /// aplicacion: garantiza unicidad sin condiciones de carrera.
+  folio Int @unique @default(autoincrement())
+
+  /// Codigo con el que el cliente consulta el ticket sin iniciar sesion.
+  ///
+  /// Es aleatorio y no guarda relacion con el folio. El folio es una secuencia,
+  /// asi que exponerlo en una consulta publica permitiria recorrerla del 1 al
+  /// 10.000 y leer los datos de todos los tickets. Lo genera
+  /// CodigoSeguimiento en el dominio.
+  codigoSeguimiento String @unique @map("codigo_seguimiento") @db.VarChar(20)
+
+  asunto      String @db.VarChar(200)
+  descripcion String @db.Text
+
+  estado    EstadoTicket    @default(ABIERTO)
+  prioridad PrioridadTicket @default(MEDIA)
+  canal     CanalOrigen     @default(PORTAL_WEB)
+
+  /// Categoria tomada del catalogo, en lugar de texto libre.
+  categoriaId String?          @map("categoria_id") @db.Uuid
+  categoria   CategoriaTicket? @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
+
+  /// Version de la politica de SLA vigente al momento de crear el ticket.
+  /// Restrict: perderla haria imposible recalcular los plazos del historico.
+  politicaSlaId String      @map("politica_sla_id") @db.Uuid
+  politicaSla   PoliticaSla @relation(fields: [politicaSlaId], references: [id], onDelete: Restrict)
+
+  clienteId String  @map("cliente_id") @db.Uuid
+  cliente   Cliente @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+
+  contactoId String?   @map("contacto_id") @db.Uuid
+  contacto   Contacto? @relation(fields: [contactoId], references: [id], onDelete: SetNull)
+
+  /// Agente responsable. Nulo mientras el ticket esta sin asignar.
+  agenteAsignadoId String?  @map("agente_asignado_id") @db.Uuid
+  agenteAsignado   Usuario? @relation("TicketsAsignados", fields: [agenteAsignadoId], references: [id], onDelete: SetNull)
+
+  /// Quien registro el ticket. Restrict: el autor es parte del historial.
+  creadoPorId String  @map("creado_por_id") @db.Uuid
+  creadoPor   Usuario @relation("TicketsCreados", fields: [creadoPorId], references: [id], onDelete: Restrict)
+
+  // --- Hechos observados (no derivados) ---
+  /// Momento de la primera respuesta visible para el cliente.
+  primeraRespuestaEn DateTime? @map("primera_respuesta_en") @db.Timestamptz(3)
+  resueltoEn         DateTime? @map("resuelto_en") @db.Timestamptz(3)
+  cerradoEn          DateTime? @map("cerrado_en") @db.Timestamptz(3)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  comentarios    ComentarioTicket[]
+  historial      HistorialTicket[]
+  notificaciones Notificacion[]
+  alertas        AlertaTicket[]
+
+  @@index([estado, prioridad])
+  @@index([agenteAsignadoId, estado])
+  @@index([clienteId, creadoEn])
+  @@index([creadoEn])
+  @@index([categoriaId])
+  @@index([politicaSlaId])
+  // Sostiene el calculo de incumplimiento de SLA en la vista.
+  @@index([resueltoEn])
+  @@map("tickets")
+}
+
+model ComentarioTicket {
+  id        String  @id @default(uuid()) @db.Uuid
+  cuerpo    String  @db.Text
+  /// Nota interna: visible solo para el equipo, nunca para el cliente.
+  esInterno Boolean @default(false) @map("es_interno")
+
+  ticketId String @map("ticket_id") @db.Uuid
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  autorId String  @map("autor_id") @db.Uuid
+  autor   Usuario @relation(fields: [autorId], references: [id], onDelete: Restrict)
+
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  @@index([ticketId, creadoEn])
+  @@map("comentarios_ticket")
+}
+
+/// Bitacora inmutable de auditoria. Solo admite insercion: nunca se actualiza
+/// ni se borra, por eso no lleva `actualizadoEn`.
+model HistorialTicket {
+  id            String          @id @default(uuid()) @db.Uuid
+  accion        AccionHistorial
+  campo         String?         @db.VarChar(60)
+  valorAnterior String?         @map("valor_anterior") @db.VarChar(255)
+  valorNuevo    String?         @map("valor_nuevo") @db.VarChar(255)
+  descripcion   String?         @db.VarChar(500)
+
+  ticketId String @map("ticket_id") @db.Uuid
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  /// Autor de la accion. Nulo si la ejecuto un proceso automatico del sistema.
+  usuarioId String?  @map("usuario_id") @db.Uuid
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  @@index([ticketId, creadoEn])
+  @@map("historial_ticket")
+}

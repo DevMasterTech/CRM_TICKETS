@@ -1,0 +1,167 @@
+# ---------------------------------------------------------------------------
+# CRM de Tickets: base de datos, API y interfaz web.
+#
+# Solo el frontend publica un puerto al exterior. La API y PostgreSQL quedan en
+# la red interna: el navegador llega a la API a traves del proxy de nginx, asi
+# que no hay motivo para exponerlas. Menos superficie, y de paso desaparece la
+# configuracion de CORS.
+#
+#   docker compose up -d --build     Levantar todo
+#   docker compose logs -f backend   Ver los registros de la API
+#   docker compose down              Detener (los datos sobreviven)
+#   docker compose down -v           Detener y BORRAR los datos
+# ---------------------------------------------------------------------------
+
+services:
+  # =========================================================================
+  # PostgreSQL
+  #
+  # Motor relacional con garantias ACID completas (WAL + MVCC). La memoria se
+  # ajusta para que el consumo quede acotado (~200 MB) sin sacrificar
+  # durabilidad: fsync y synchronous_commit permanecen activos.
+  # =========================================================================
+  base_datos:
+    image: postgres:16-alpine
+    container_name: crm_tickets_bd
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USUARIO:-crm}
+      POSTGRES_PASSWORD: ${POSTGRES_CLAVE:-crm_clave_local}
+      POSTGRES_DB: ${POSTGRES_BASE:-crm_tickets}
+      LANG: es_ES.utf8
+
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - max_connections=50
+      # Durabilidad ACID explicita: no se relaja para ganar rendimiento.
+      - -c
+      - fsync=on
+      - -c
+      - synchronous_commit=on
+      - -c
+      - full_page_writes=on
+
+    # El puerto se publica solo para poder inspeccionar la base con una
+    # herramienta externa durante el desarrollo. En produccion, comentarlo.
+    ports:
+      - '${POSTGRES_PUERTO:-55432}:5432'
+
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USUARIO:-crm} -d ${POSTGRES_BASE:-crm_tickets}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # =========================================================================
+  # API (NestJS)
+  # =========================================================================
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+      target: produccion
+    container_name: crm_tickets_api
+    restart: unless-stopped
+
+    environment:
+      # Dentro de la red de Docker se usa el nombre del servicio y el puerto
+      # interno 5432, no el publicado al host.
+      DATABASE_URL: >-
+        postgresql://${POSTGRES_USUARIO:-crm}:${POSTGRES_CLAVE:-crm_clave_local}@base_datos:5432/${POSTGRES_BASE:-crm_tickets}?schema=public&connection_limit=10&pool_timeout=20
+      PUERTO: 3000
+      ENTORNO: ${ENTORNO:-produccion}
+      PREFIJO_API: api/v1
+      JWT_SECRETO: ${JWT_SECRETO:?Define JWT_SECRETO en el archivo .env}
+      JWT_EXPIRACION: ${JWT_EXPIRACION:-8h}
+      BCRYPT_RONDAS: ${BCRYPT_RONDAS:-12}
+      # El navegador nunca llama a la API de forma cruzada (va via nginx), pero
+      # se declara el origen para el caso de usar Vite en local contra este
+      # contenedor.
+      ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-http://localhost:8080,http://localhost:5173}
+
+      # --- Notificaciones por correo ---
+      # Si CORREO_HABILITADO es false, los avisos solo se entregan dentro de la
+      # aplicacion. Las credenciales llegan del .env y no quedan en la imagen.
+      CORREO_HABILITADO: ${CORREO_HABILITADO:-false}
+      CORREO_HOST: ${CORREO_HOST:-smtp.gmail.com}
+      CORREO_PUERTO: ${CORREO_PUERTO:-587}
+      CORREO_USUARIO: ${CORREO_USUARIO:-}
+      CORREO_CLAVE: ${CORREO_CLAVE:-}
+      CORREO_REMITENTE: ${CORREO_REMITENTE:-CRM de Tickets <no-reply@localhost>}
+
+      # --- Vigilancia de tickets estancados ---
+      HORAS_TICKET_ESTANCADO: ${HORAS_TICKET_ESTANCADO:-24}
+      MINUTOS_REVISION_TICKETS: ${MINUTOS_REVISION_TICKETS:-15}
+      URL_APLICACION: ${URL_APLICACION:-http://localhost:8080}
+
+    # No se publica al host: solo el frontend habla con la API.
+    expose:
+      - '3000'
+
+    depends_on:
+      base_datos:
+        # Espera a que PostgreSQL acepte conexiones, no solo a que el contenedor
+        # arranque: sin esto la API falla en el primer intento de conectarse.
+        condition: service_healthy
+
+    # Las migraciones se aplican al arrancar, antes de servir peticiones. Es
+    # idempotente: si ya estan aplicadas, no hace nada.
+    command: >-
+      sh -c "npx prisma migrate deploy && node dist/main.js"
+
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # =========================================================================
+  # Interfaz web (React compilado, servido por nginx)
+  #
+  # Es la unica puerta de entrada: sirve la aplicacion y hace de proxy hacia la
+  # API en /api.
+  # =========================================================================
+  frontend:
+    build:
+      context: ./Front
+      dockerfile: Dockerfile
+      target: produccion
+    container_name: crm_tickets_web
+    restart: unless-stopped
+
+    ports:
+      - '${PUERTO_WEB:-8080}:80'
+
+    depends_on:
+      backend:
+        # Se espera a que la API responda: si nginx arrancara antes, las
+        # primeras peticiones devolverian 502.
+        condition: service_healthy
+
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+volumes:
+  datos_postgres:
+    name: crm_tickets_datos_postgres

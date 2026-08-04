@@ -1,0 +1,23 @@
+# Sin esto, Docker enviaria node_modules completo como contexto de build:
+# cientos de megabytes y binarios nativos compilados para el sistema anfitrion,
+# que no sirven dentro de la imagen Alpine.
+node_modules
+dist
+coverage
+
+# Credenciales: jamas deben quedar dentro de una imagen.
+.env
+.env.*
+
+*.log
+npm-debug.log*
+
+.git
+.gitignore
+Dockerfile
+.dockerignore
+README.md
+
+# Las pruebas no se ejecutan dentro de la imagen final.
+**/*.spec.ts
+**/*.test.ts

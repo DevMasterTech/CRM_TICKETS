@@ -1,0 +1,328 @@
+/* ---------------------------------------------------------------------------
+   Ticket de marca: version quieta y animacion de entrada al sistema.
+
+   Las imagenes son las que entrego la empresa, convertidas a PNG con fondo
+   transparente y recortadas al contenido. Asi el ticket se apoya directamente
+   sobre el fondo de la pagina, sin el recuadro claro que traia el JPEG.
+
+   La animacion se hace solo con `transform`, `opacity` y `clip-path`, las
+   propiedades que el navegador compone en la GPU sin recalcular el diseno de la
+   pagina. Animar `width` o `top` provocaria reflows y saltos por fotograma.
+   --------------------------------------------------------------------------- */
+
+.anim-contenedor {
+  --duracion: 3.2s;
+}
+
+/* ===========================================================================
+   Imagenes
+
+   Vienen ya recortadas al contenido, asi que no hace falta recortarlas por CSS:
+   basta dejarlas ocupar el ancho disponible y conservar su proporcion.
+   =========================================================================== */
+
+.imagen-ticket,
+.imagen-tickets-par,
+.imagen-iconos {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Ticket quieto de la pantalla de acceso. */
+.ticket-estatico {
+  width: 100%;
+}
+
+/* ===========================================================================
+   Escena de la animacion
+   Las cuatro capas se superponen y cada una aparece en su fase.
+   =========================================================================== */
+
+.anim-escena {
+  position: relative;
+  width: 100%;
+  /* Proporcion del par de tickets, que es la imagen mas alta de la secuencia. */
+  aspect-ratio: 965 / 725;
+}
+
+.anim-capa {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* Reproduccion unica, para la transicion de entrada.
+   `forwards` conserva el ultimo fotograma: sin el, al terminar volveria al
+   estado inicial y el ticket desapareceria de golpe justo antes del tablero. */
+.anim-contenedor--una-vez *,
+.anim-contenedor--una-vez {
+  animation-iteration-count: 1 !important;
+  animation-fill-mode: forwards !important;
+}
+
+/* ===========================================================================
+   Fase 1 y 2 (0.00 - 1.60 s) · El par de tickets entra y se desarma
+   =========================================================================== */
+
+.anim-capa-par {
+  transform-origin: 50% 60%;
+  animation: anim-par var(--duracion) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes anim-par {
+  /* Entrada con rebote: sube pasado de largo y vuelve. */
+  0% {
+    opacity: 0;
+    transform: translateY(40px) scale(0.88) rotate(-3deg);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(-7px) scale(1.03) rotate(1deg);
+  }
+  22% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  /* Se mantiene mientras la luz lo recorre. */
+  26% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  /* Se desarma: se expande y se desvanece. */
+  40% {
+    opacity: 0;
+    transform: translateY(-12px) scale(1.16);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scale(1.16);
+  }
+}
+
+/* --- Luz que recorre la imagen (0.35 - 0.85 s) --- */
+.anim-marco-brillo {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.anim-brillo {
+  position: absolute;
+  top: -10%;
+  left: 0;
+  width: 22%;
+  height: 120%;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  opacity: 0;
+  animation: anim-brillo-pasada var(--duracion) linear infinite;
+  /* Decorativo: no debe interceptar el puntero. */
+  pointer-events: none;
+}
+
+@keyframes anim-brillo-pasada {
+  0%,
+  10% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  26% {
+    transform: translateX(560%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(560%);
+    opacity: 0;
+  }
+}
+
+/* ===========================================================================
+   Particulas (0.85 - 1.70 s)
+   Una sola regla sirve para todas: el desplazamiento y el escalonado llegan
+   como variables desde el marcado.
+   =========================================================================== */
+
+.anim-particula {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  opacity: 0;
+  animation: anim-particula-vuelo var(--duracion) ease-out infinite;
+  animation-delay: calc(var(--retardo) * 1s);
+}
+
+@keyframes anim-particula-vuelo {
+  0%,
+  26% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  31% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.25px), calc(var(--dy) * 0.25px)) scale(1);
+  }
+  45% {
+    opacity: 0.85;
+    transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px)) scale(0.65);
+  }
+  54% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) * 1.25px), calc(var(--dy) * 1.25px)) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ===========================================================================
+   Fase 3 (1.60 - 2.55 s) · Los iconos se revelan con un barrido
+
+   Al ser un mapa de bits no se puede trazar linea a linea como en un SVG. El
+   barrido con `clip-path` produce la misma lectura de "se estan dibujando" y
+   conserva intacto el original.
+   =========================================================================== */
+
+.anim-capa-iconos {
+  opacity: 0;
+  animation: anim-iconos-aparece var(--duracion) ease-out infinite;
+}
+
+.anim-capa-iconos .imagen-iconos {
+  clip-path: inset(0 100% 0 0);
+  animation: anim-iconos-barrido var(--duracion) ease-in-out infinite;
+}
+
+@keyframes anim-iconos-aparece {
+  0%,
+  48% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  76% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  /* Se apagan encogiendo hacia el centro: de ahi renace el ticket. */
+  86%,
+  100% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+}
+
+@keyframes anim-iconos-barrido {
+  0%,
+  50% {
+    clip-path: inset(0 100% 0 0);
+  }
+  /* Revelado completo. */
+  70% {
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ===========================================================================
+   Fase 4 (2.55 - 3.20 s) · El ticket se rearma
+   =========================================================================== */
+
+.anim-capa-final {
+  opacity: 0;
+  animation: anim-final var(--duracion) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes anim-final {
+  0%,
+  84% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  93% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.anim-destello {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(42, 120, 214, 0.35) 65%,
+    rgba(42, 120, 214, 0) 100%
+  );
+  opacity: 0;
+  animation: anim-destello-pulso var(--duracion) ease-out infinite;
+}
+
+@keyframes anim-destello-pulso {
+  0%,
+  82% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  87% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* ===========================================================================
+   Accesibilidad
+
+   Quien pidio menos movimiento en su sistema ve el ticket armado y quieto, no
+   una pantalla vacia: la animacion es decorativa y su ausencia no debe esconder
+   contenido.
+   =========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-contenedor * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .anim-capa-par,
+  .anim-capa-iconos,
+  .anim-particula,
+  .anim-brillo,
+  .anim-destello {
+    opacity: 0;
+  }
+
+  /* Solo queda el ticket final, ya armado. */
+  .anim-capa-final {
+    opacity: 1;
+    transform: none;
+  }
+
+  .anim-capa-iconos .imagen-iconos {
+    clip-path: none;
+  }
+}
