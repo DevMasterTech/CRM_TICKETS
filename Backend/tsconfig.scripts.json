@@ -1,0 +1,30 @@
+{
+  // -------------------------------------------------------------------------
+  // Compilacion de los scripts de mantenimiento (semilla y limpieza).
+  //
+  // Existe aparte del tsconfig principal porque estos scripts viven en
+  // `prisma/` y el build de la API los excluye a proposito: incluirlos haria
+  // que TypeScript infiriera la raiz un nivel mas arriba y la salida pasara de
+  // `dist/main.js` a `dist/src/main.js`.
+  //
+  // Fuera de Docker se ejecutan con ts-node (`npm run semilla`). Dentro de
+  // Docker no existe ts-node (es dependencia de desarrollo), asi que se
+  // compilan a JavaScript y se copian a la imagen final. Sin esto, un
+  // despliegue nuevo arrancaria con la base migrada pero sin ninguna cuenta
+  // con la que entrar.
+  //
+  // `rootDir` es la raiz del proyecto para que la salida conserve la estructura
+  // prisma/ + src/ y el import relativo de la semilla hacia el dominio
+  // (`../src/modulos/...`) siga resolviendo.
+  // -------------------------------------------------------------------------
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./",
+    "outDir": "./dist-scripts",
+    "declaration": false,
+    "sourceMap": false,
+    "incremental": false
+  },
+  "include": ["prisma/semilla.ts", "prisma/limpiar.ts"],
+  "exclude": ["node_modules", "dist", "dist-scripts"]
+}

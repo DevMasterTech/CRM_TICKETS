@@ -62,7 +62,7 @@ export class VigilanteTickets implements OnModuleInit {
     );
 
     this.registro.log(
-      `Vigilancia activa: revision cada ${minutos} min, alerta a partir de ${horas} h.`,
+      `Vigilancia activa: revisión cada ${minutos} min, alerta a partir de ${horas} h.`,
     );
   }
 

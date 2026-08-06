@@ -32,9 +32,9 @@ export class AutenticacionControlador {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('iniciar-sesion')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Inicia sesion y devuelve un token JWT.' })
-  @ApiResponse({ status: 200, description: 'Sesion iniciada correctamente.' })
-  @ApiResponse({ status: 401, description: 'Credenciales invalidas.' })
+  @ApiOperation({ summary: 'Inicia sesión y devuelve un token JWT.' })
+  @ApiResponse({ status: 200, description: 'Sesión iniciada correctamente.' })
+  @ApiResponse({ status: 401, description: 'Credenciales inválidas.' })
   @ApiResponse({ status: 429, description: 'Demasiados intentos. Espera un minuto.' })
   iniciarSesion(
     @Body() datos: IniciarSesionDto,
@@ -52,7 +52,7 @@ export class AutenticacionControlador {
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
-    summary: 'Cierra la sesion actual: el token deja de ser valido de inmediato.',
+    summary: 'Cierra la sesión actual: el token deja de ser válido de inmediato.',
   })
   cerrarSesion(@UsuarioActual() usuario: UsuarioAutenticado): Promise<void> {
     return this.servicio.cerrarSesion(usuario.sesionId, usuario.id);

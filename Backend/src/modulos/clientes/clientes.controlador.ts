@@ -34,7 +34,7 @@ export class ClientesControlador {
   @ApiOperation({
     summary: 'Registra un nuevo cliente. Disponible para cualquier rol.',
   })
-  @ApiResponse({ status: 409, description: 'La identificacion fiscal ya existe.' })
+  @ApiResponse({ status: 409, description: 'La identificación fiscal ya existe.' })
   crear(@Body() datos: CrearClienteDto): Promise<Cliente> {
     return this.servicio.crear(datos);
   }
@@ -58,8 +58,15 @@ export class ClientesControlador {
   }
 
   @Patch(':id')
-  @Roles(Rol.SUPERVISOR)
-  @ApiOperation({ summary: 'Actualiza los datos de un cliente.' })
+  // Sin restriccion de rol, por la misma razon que el alta: quien atiende la
+  // llamada es quien descubre que el telefono o la direccion estan mal, y
+  // obligarle a escalar una correccion de un dato deja el error en la base.
+  // La baja si sigue reservada: desactivar una cuenta afecta a su historico
+  // completo, no a un campo.
+  @ApiOperation({
+    summary: 'Actualiza los datos de un cliente. Disponible para cualquier rol.',
+  })
+  @ApiResponse({ status: 409, description: 'La identificación fiscal ya existe.' })
   actualizar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() datos: ActualizarClienteDto,

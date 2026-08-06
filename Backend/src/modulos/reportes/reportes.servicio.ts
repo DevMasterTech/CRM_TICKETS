@@ -113,7 +113,7 @@ export class ReportesServicio {
     const dias = (hasta.getTime() - desde.getTime()) / 86_400_000;
     if (dias > ReportesServicio.DIAS_MAXIMOS) {
       throw new ErrorReglaNegocio(
-        `El rango no puede exceder ${ReportesServicio.DIAS_MAXIMOS} dias.`,
+        `El rango no puede exceder ${ReportesServicio.DIAS_MAXIMOS} días.`,
       );
     }
 

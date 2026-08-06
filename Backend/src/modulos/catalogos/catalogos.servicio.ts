@@ -16,6 +16,7 @@ import {
   CiudadConSucursales,
   SucursalConCiudad,
 } from './dominio/catalogos.repositorio';
+import { ActualizarSucursalDto } from './dto/actualizar-sucursal.dto';
 import { CrearCategoriaDto } from './dto/crear-categoria.dto';
 import { CrearCiudadDto } from './dto/crear-ciudad.dto';
 import { CrearSucursalDto } from './dto/crear-sucursal.dto';
@@ -69,14 +70,22 @@ export class CatalogosServicio {
     return this.repositorio.listarSucursales(ciudadId);
   }
 
-  async obtenerSucursalOFallar(id: string): Promise<SucursalConCiudad> {
+  /**
+   * @param exigirActiva Si tambien debe rechazar una sucursal cerrada. Es cierto
+   *        al asignarla a un cliente, pero falso al administrarla: para
+   *        reactivar una sucursal cerrada hay que poder leerla primero.
+   */
+  async obtenerSucursalOFallar(
+    id: string,
+    exigirActiva = true,
+  ): Promise<SucursalConCiudad> {
     const sucursal = await this.repositorio.buscarSucursalPorId(id);
 
     if (!sucursal) {
       throw new ErrorRecursoNoEncontrado('la sucursal', id);
     }
 
-    if (!sucursal.activa) {
+    if (exigirActiva && !sucursal.activa) {
       throw new ErrorReglaNegocio(
         `La sucursal "${sucursal.nombre}" esta cerrada y no admite clientes nuevos.`,
       );
@@ -96,6 +105,61 @@ export class CatalogosServicio {
     return this.repositorio.crearSucursal(datos);
   }
 
+  /** Actualiza una sucursal. Valida la ciudad y el nombre unico si cambian. */
+  async actualizarSucursal(
+    id: string,
+    datos: ActualizarSucursalDto,
+  ): Promise<SucursalConCiudad> {
+    const sucursal = await this.obtenerSucursalOFallar(id, false);
+
+    if (datos.ciudadId) {
+      await this.obtenerCiudadOFallar(datos.ciudadId);
+    }
+
+    // Solo se comprueba el duplicado si el nombre cambia de verdad: renombrar a
+    // lo mismo no debe fallar contra si misma.
+    if (
+      datos.nombre &&
+      datos.nombre.toLowerCase() !== sucursal.nombre.toLowerCase() &&
+      (await this.repositorio.existeSucursal(datos.nombre))
+    ) {
+      throw new ErrorRecursoDuplicado('una sucursal', 'nombre', datos.nombre);
+    }
+
+    return this.repositorio.actualizarSucursal(id, datos);
+  }
+
+  /**
+   * Desactiva una sucursal.
+   *
+   * No se borra: los clientes la referencian y el historico de a que sucursal
+   * pertenecia cada uno debe sobrevivir. Desactivarla la saca de los selectores
+   * sin romper nada.
+   *
+   * Se rechaza si tiene clientes asignados: primero hay que reasignarlos, o
+   * quedarian apuntando a una sucursal que ya nadie atiende.
+   */
+  async desactivarSucursal(id: string): Promise<SucursalConCiudad> {
+    await this.obtenerSucursalOFallar(id, false);
+
+    const clientes = await this.repositorio.contarClientesDeSucursal(id);
+
+    if (clientes > 0) {
+      throw new ErrorReglaNegocio(
+        `No se puede desactivar la sucursal: tiene ${clientes} cliente(s) asignado(s). ` +
+          'Reasignalos a otra sucursal primero.',
+      );
+    }
+
+    return this.repositorio.actualizarSucursal(id, { activa: false });
+  }
+
+  /** Vuelve a activar una sucursal dada de baja. */
+  async reactivarSucursal(id: string): Promise<SucursalConCiudad> {
+    await this.obtenerSucursalOFallar(id, false);
+    return this.repositorio.actualizarSucursal(id, { activa: true });
+  }
+
   // -------------------------------------------------------------------------
   // Categorias
   // -------------------------------------------------------------------------
@@ -107,12 +171,12 @@ export class CatalogosServicio {
   async obtenerCategoriaOFallar(id: string): Promise<CategoriaTicket> {
     const categoria = await this.repositorio.buscarCategoriaPorId(id);
     if (!categoria) {
-      throw new ErrorRecursoNoEncontrado('la categoria', id);
+      throw new ErrorRecursoNoEncontrado('la categoría', id);
     }
 
     if (!categoria.activa) {
       throw new ErrorReglaNegocio(
-        `La categoria "${categoria.nombre}" esta desactivada y no admite tickets nuevos.`,
+        `La categoría "${categoria.nombre}" esta desactivada y no admite tickets nuevos.`,
       );
     }
 
@@ -143,7 +207,7 @@ export class CatalogosServicio {
 
     if (!politica) {
       throw new ErrorReglaNegocio(
-        `No hay una politica de SLA vigente para la prioridad ${prioridad}. ` +
+        `No hay una política de SLA vigente para la prioridad ${prioridad}. ` +
           'Configurala antes de registrar tickets con esa prioridad.',
       );
     }

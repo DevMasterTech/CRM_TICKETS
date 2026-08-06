@@ -65,7 +65,7 @@ export class ContactosControlador {
   }
 
   @Delete(':id')
-  @Roles(Rol.SUPERVISOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Da de baja un contacto (baja logica).' })
   @ApiResponse({ status: 409, description: 'El contacto tiene tickets sin cerrar.' })
   eliminar(

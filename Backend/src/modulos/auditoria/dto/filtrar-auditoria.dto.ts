@@ -11,7 +11,7 @@ import {
 import { PaginacionDto } from '../../../comun/dto/paginacion.dto';
 
 export class FiltrarAuditoriaDto extends PaginacionDto {
-  @ApiPropertyOptional({ description: 'Filtra por autor de la operacion.' })
+  @ApiPropertyOptional({ description: 'Filtra por autor de la operación.' })
   @IsOptional()
   @IsUUID('4')
   usuarioId?: string;
@@ -43,7 +43,7 @@ export class FiltrarAuditoriaDto extends PaginacionDto {
   })
   metodo?: string;
 
-  @ApiPropertyOptional({ description: 'Solo operaciones rechazadas (codigo >= 400).' })
+  @ApiPropertyOptional({ description: 'Solo operaciones rechazadas (código >= 400).' })
   @IsOptional()
   @Transform(({ value }) => {
     if (value === 'true' || value === true) return true;
@@ -55,12 +55,12 @@ export class FiltrarAuditoriaDto extends PaginacionDto {
   @ApiPropertyOptional({ description: 'Fecha inicial (ISO 8601).' })
   @IsOptional()
   @Type(() => Date)
-  @IsDate({ message: 'La fecha "desde" no es valida.' })
+  @IsDate({ message: 'La fecha "desde" no es válida.' })
   desde?: Date;
 
   @ApiPropertyOptional({ description: 'Fecha final (ISO 8601).' })
   @IsOptional()
   @Type(() => Date)
-  @IsDate({ message: 'La fecha "hasta" no es valida.' })
+  @IsDate({ message: 'La fecha "hasta" no es válida.' })
   hasta?: Date;
 }

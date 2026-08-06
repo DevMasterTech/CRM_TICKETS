@@ -6,7 +6,7 @@ import { Publico } from '../autenticacion/decoradores/publico.decorador';
 
 interface EstadoSalud {
   estado: 'operativo' | 'degradado';
-  baseDatos: 'conectada' | 'sin conexion';
+  baseDatos: 'conectada' | 'sin conexión';
   marcaTiempo: string;
 }
 
@@ -27,9 +27,9 @@ export class SaludControlador {
   // frenado por el limitador general.
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get()
-  @ApiOperation({ summary: 'Estado del servicio y de su conexion a la base.' })
+  @ApiOperation({ summary: 'Estado del servicio y de su conexión a la base.' })
   async comprobar(): Promise<EstadoSalud> {
-    let baseDatos: EstadoSalud['baseDatos'] = 'sin conexion';
+    let baseDatos: EstadoSalud['baseDatos'] = 'sin conexión';
 
     try {
       // Consulta minima: confirma que la conexion vive sin costo apreciable.

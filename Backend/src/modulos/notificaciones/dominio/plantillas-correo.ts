@@ -86,10 +86,10 @@ export class PlantillasCorreo {
       ['Prioridad', ticket.prioridad],
       ['Cliente', ticket.cliente],
       ['Contacto', ticket.contacto ?? 'Sin contacto'],
-      ['Categoria', ticket.categoria ?? 'Sin categoria'],
+      ['Categoria', ticket.categoria ?? 'Sin categoría'],
       ['Agente asignado', ticket.agenteAsignado ?? 'SIN ASIGNAR'],
       ['Creado', FORMATO_FECHA.format(ticket.creadoEn)],
-      ['Plazo de resolucion', FORMATO_FECHA.format(ticket.vencimientoResolucion)],
+      ['Plazo de resolución', FORMATO_FECHA.format(ticket.vencimientoResolucion)],
       ['SLA', ticket.slaIncumplido ? 'VENCIDO' : 'En plazo'],
     ];
 

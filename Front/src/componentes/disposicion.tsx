@@ -1,14 +1,16 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { useAutenticacion } from '@/contexto/contexto-autenticacion';
-import { humanizar } from '@/utilidades/formato';
+import { etiquetaRol } from '@/utilidades/formato';
 
 /** Entradas del menu, con el rol minimo necesario para verlas. */
 const ENTRADAS = [
   { ruta: '/tablero', texto: 'Tablero', rolMinimo: 'AGENTE' as const },
   { ruta: '/tickets', texto: 'Tickets', rolMinimo: 'AGENTE' as const },
   { ruta: '/clientes', texto: 'Clientes', rolMinimo: 'AGENTE' as const },
-  { ruta: '/usuarios', texto: 'Equipo', rolMinimo: 'SUPERVISOR' as const },
+  { ruta: '/facturas', texto: 'Facturas', rolMinimo: 'AGENTE' as const },
+  { ruta: '/usuarios', texto: 'Equipo', rolMinimo: 'ADMINISTRADOR' as const },
 ];
 
 /**
@@ -16,8 +18,13 @@ const ENTRADAS = [
  * operativo porque no forma parte de la atencion de tickets.
  */
 const ENTRADAS_GOBIERNO = [
+  {
+    ruta: '/sucursales',
+    texto: 'Ciudades y sucursales',
+    rolMinimo: 'ADMINISTRADOR' as const,
+  },
   { ruta: '/sesiones', texto: 'Sesiones', rolMinimo: 'SUPERADMIN' as const },
-  { ruta: '/auditoria', texto: 'Auditoria', rolMinimo: 'SUPERADMIN' as const },
+  { ruta: '/auditoria', texto: 'Auditoría', rolMinimo: 'SUPERADMIN' as const },
 ];
 
 /**
@@ -29,6 +36,29 @@ const ENTRADAS_GOBIERNO = [
  */
 export function Disposicion() {
   const { usuario, cerrarSesion, tieneRol } = useAutenticacion();
+  const ubicacion = useLocation();
+
+  /**
+   * Cajon lateral abierto. Solo tiene efecto en pantallas estrechas: a partir
+   * de 860 px la barra esta siempre visible y esta bandera se ignora.
+   */
+  const [menuAbierto, setMenuAbierto] = useState(false);
+
+  // Navegar cierra el cajon: en un telefono, quedarse abierto tapando la
+  // pagina a la que se acaba de entrar obliga a un toque extra siempre.
+  useEffect(() => setMenuAbierto(false), [ubicacion.pathname]);
+
+  // Escape cierra, como cualquier capa superpuesta.
+  useEffect(() => {
+    if (!menuAbierto) return;
+
+    function alPulsarTecla(evento: KeyboardEvent) {
+      if (evento.key === 'Escape') setMenuAbierto(false);
+    }
+
+    window.addEventListener('keydown', alPulsarTecla);
+    return () => window.removeEventListener('keydown', alPulsarTecla);
+  }, [menuAbierto]);
 
   const visibles = ENTRADAS.filter((entrada) => tieneRol(entrada.rolMinimo));
   const gobierno = ENTRADAS_GOBIERNO.filter((entrada) => tieneRol(entrada.rolMinimo));
@@ -48,30 +78,29 @@ export function Disposicion() {
 
   return (
     <div style={{ minHeight: '100vh' }}>
+      {/* Capa oscura tras el cajon. Solo se pinta en pantallas estrechas (lo
+          decide el CSS) y cerrar al pulsarla es lo que se espera de un cajon. */}
+      {menuAbierto && (
+        <div
+          className="capa-menu"
+          onClick={() => setMenuAbierto(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/*
         La barra lateral se fija a la ventana y no acompana al desplazamiento.
-        Asi el boton de cerrar sesion queda siempre a la vista abajo a la
-        izquierda: antes, en una pagina larga, habia que bajar hasta el final
+        Asi el boton de cerrar sesión queda siempre a la vista abajo a la
+        izquierda: antes, en una página larga, habia que bajar hasta el final
         para encontrarlo.
 
-        `overflowY: auto` cubre el caso de una ventana muy baja: el menu se
-        desplaza dentro de la propia barra en lugar de recortarse.
+        En pantallas estrechas se convierte en un cajon deslizante: con 232 px
+        fijos, en un telefono no quedaba ancho utilizable para el contenido.
+
+        La estructura vive en CSS (`.barra-lateral`) y no en estilos en linea,
+        porque un estilo en linea no se puede cambiar con una consulta de medios.
       */}
-      <aside
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          bottom: 0,
-          width: 'var(--ancho-barra-lateral)',
-          background: '#101a2b',
-          color: '#e2e8f0',
-          display: 'flex',
-          flexDirection: 'column',
-          overflowY: 'auto',
-          zIndex: 20,
-        }}
-      >
+      <aside className={`barra-lateral${menuAbierto ? ' abierta' : ''}`}>
         <div style={{ padding: '18px 18px 14px', borderBottom: '1px solid #1e293b' }}>
           <div style={{ fontWeight: 600, fontSize: '1rem', color: '#fff' }}>
             CRM
@@ -112,15 +141,11 @@ export function Disposicion() {
         </nav>
 
         <div style={{ padding: 14, borderTop: '1px solid #1e293b' }}>
-          <div style={{ marginBottom: 12 }}>
-            <CampanaNotificaciones />
-          </div>
-
           <div style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#fff' }}>
             {usuario?.nombreCompleto}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginBottom: 10 }}>
-            {usuario ? humanizar(usuario.rol) : ''}
+            {usuario ? etiquetaRol(usuario.rol) : ''}
           </div>
           <button
             type="button"
@@ -132,22 +157,53 @@ export function Disposicion() {
               color: '#cbd5e1',
             }}
           >
-            Cerrar sesion
+            Cerrar sesión
           </button>
         </div>
       </aside>
 
-      {/* Al estar la barra fuera del flujo, el contenido se desplaza con un
-          margen del ancho de la barra para no quedar debajo de ella. */}
-      <main
-        style={{
-          marginLeft: 'var(--ancho-barra-lateral)',
-          minWidth: 0,
-          padding: 24,
-        }}
-      >
-        <Outlet />
-      </main>
+      {/* Al estar la barra fuera del flujo, el contenido lleva un margen de su
+          ancho para no quedar debajo. En pantallas estrechas el CSS lo anula. */}
+      <div className="contenido-principal">
+        {/*
+          Cabecera con el boton de menu a la izquierda y la campana de avisos a
+          la derecha, donde se busca por convencion. Antes la campana estaba al
+          pie de la barra lateral y su panel se abria hacia arriba, quedando por
+          debajo del borde de la ventana.
+        */}
+        <header className="cabecera">
+          <button
+            type="button"
+            className="boton-menu"
+            onClick={() => setMenuAbierto((abierto) => !abierto)}
+            aria-label={menuAbierto ? 'Cerrar el menú' : 'Abrir el menú'}
+            aria-expanded={menuAbierto}
+          >
+            {/* Tres barras dibujadas en SVG: sin dependencia de iconos. */}
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+
+          {/* Empuja la campana a la derecha cuando no hay boton de menu. */}
+          <div style={{ marginLeft: 'auto' }}>
+            <CampanaNotificaciones />
+          </div>
+        </header>
+
+        <main className="area-trabajo">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

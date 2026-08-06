@@ -44,7 +44,7 @@ export class ReportesControlador {
   @Get('agentes')
   // Comparar el desempeno entre personas es informacion de gestion: un agente
   // no accede al rendimiento de sus companeros.
-  @Roles(Rol.SUPERVISOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Rendimiento comparado de los agentes activos.' })
   obtenerRendimientoAgentes(
     @Query() parametros: RangoReporteDto,
@@ -53,7 +53,7 @@ export class ReportesControlador {
   }
 
   @Get('clientes')
-  @Roles(Rol.SUPERVISOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Clientes con mayor volumen de tickets en el rango.' })
   obtenerTopClientes(@Query() parametros: RangoReporteDto): Promise<TicketsPorCliente[]> {
     return this.servicio.obtenerTopClientes(parametros);

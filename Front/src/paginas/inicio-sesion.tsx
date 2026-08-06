@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { PantallaEntrada } from '@/componentes/pantalla-entrada';
 import { TicketEstatico } from '@/componentes/ticket-estatico';
 import { useAutenticacion } from '@/contexto/contexto-autenticacion';
-import { ErrorApi } from '@/servicios/cliente-api';
+import { aErrorApi } from '@/servicios/cliente-api';
 
 /** Pantalla de acceso. Es la unica ruta publica de la aplicacion. */
 export function PaginaInicioSesion() {
@@ -54,12 +54,9 @@ export function PaginaInicioSesion() {
       setMostrandoEntrada(true);
     } catch (fallo) {
       // El backend no distingue entre usuario inexistente y clave incorrecta,
-      // para no permitir enumerar cuentas. El mensaje se muestra tal cual.
-      setError(
-        fallo instanceof ErrorApi
-          ? fallo.mensaje
-          : 'No se pudo conectar con el servidor. Verifica que la API este disponible.',
-      );
+      // para no permitir enumerar cuentas. El mensaje se muestra tal cual, y
+      // los fallos de red ya llegan traducidos desde el cliente de la API.
+      setError(aErrorApi(fallo).mensaje);
     } finally {
       setEnviando(false);
     }
@@ -122,7 +119,7 @@ export function PaginaInicioSesion() {
               </div>
 
               <div style={{ marginBottom: 18 }}>
-                <label htmlFor="clave">Contrasena</label>
+                <label htmlFor="clave">Contraseña</label>
                 <input
                   id="clave"
                   type="password"
@@ -145,7 +142,7 @@ export function PaginaInicioSesion() {
                 style={{ width: '100%' }}
                 disabled={enviando}
               >
-                {enviando ? 'Verificando...' : 'Iniciar sesion'}
+                {enviando ? 'Verificando...' : 'Iniciar sesión'}
               </button>
             </form>
           </div>
@@ -158,7 +155,7 @@ export function PaginaInicioSesion() {
               marginTop: 16,
             }}
           >
-            Si olvidaste tu contrasena, contacta al administrador del sistema.
+            Si olvidaste tu contraseña, contacta al administrador del sistema.
           </p>
 
           {/* Los clientes no tienen cuenta: consultan su ticket con el codigo
@@ -172,7 +169,7 @@ export function PaginaInicioSesion() {
             }}
           >
             <p style={{ margin: '0 0 8px', color: '#94a3b8', fontSize: '0.8125rem' }}>
-              ¿Eres cliente y quieres saber en que va tu solicitud?
+              ¿Eres cliente y quieres saber en qué va tu solicitud?
             </p>
             <Link
               to="/seguimiento"
@@ -183,7 +180,7 @@ export function PaginaInicioSesion() {
                 textDecoration: 'none',
               }}
             >
-              Consultar con mi codigo
+              Consultar con mi código
             </Link>
           </div>
         </div>

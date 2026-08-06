@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AvisoConexion } from '@/componentes/aviso-conexion';
 import { Cargando } from '@/componentes/comunes';
 import { Disposicion } from '@/componentes/disposicion';
 import { useAutenticacion } from '@/contexto/contexto-autenticacion';
 import { PaginaAuditoria } from '@/paginas/auditoria';
 import { PaginaClienteDetalle } from '@/paginas/cliente-detalle';
 import { PaginaClientesListado } from '@/paginas/clientes-listado';
+import { PaginaFacturaDetalle } from '@/paginas/factura-detalle';
+import { PaginaFacturas } from '@/paginas/facturas';
 import { PaginaInicioSesion } from '@/paginas/inicio-sesion';
 import { PaginaSeguimiento } from '@/paginas/seguimiento';
 import { PaginaSesiones } from '@/paginas/sesiones';
+import { PaginaSucursales } from '@/paginas/sucursales';
 import { PaginaTablero } from '@/paginas/tablero';
 import { PaginaTicketDetalle } from '@/paginas/ticket-detalle';
 import { PaginaTicketsListado } from '@/paginas/tickets-listado';
@@ -33,7 +37,7 @@ function RutaProtegida({
 
   // Mientras se revalida el token no se decide nada: redirigir aqui expulsaria
   // al usuario en cada recarga de pagina.
-  if (cargando) return <Cargando mensaje="Verificando sesion..." />;
+  if (cargando) return <Cargando mensaje="Verificando sesión..." />;
 
   if (!usuario) {
     // Se recuerda el destino para volver a el despues de iniciar sesion.
@@ -50,6 +54,16 @@ function RutaProtegida({
 }
 
 export function App() {
+  return (
+    <>
+      {/* Fuera del enrutador: el estado de la red no depende de la pantalla. */}
+      <AvisoConexion />
+      <Rutas />
+    </>
+  );
+}
+
+function Rutas() {
   return (
     <Routes>
       <Route path="/ingresar" element={<PaginaInicioSesion />} />
@@ -71,19 +85,33 @@ export function App() {
         <Route path="/tickets" element={<PaginaTicketsListado />} />
         <Route path="/tickets/:id" element={<PaginaTicketDetalle />} />
 
+        <Route path="/facturas" element={<PaginaFacturas />} />
+        <Route path="/facturas/:numero" element={<PaginaFacturaDetalle />} />
+
         <Route path="/clientes" element={<PaginaClientesListado />} />
         <Route path="/clientes/:id" element={<PaginaClienteDetalle />} />
 
         <Route
           path="/usuarios"
           element={
-            <RutaProtegida rolMinimo="SUPERVISOR">
+            <RutaProtegida rolMinimo="ADMINISTRADOR">
               <PaginaUsuarios />
             </RutaProtegida>
           }
         />
 
-        {/* Gobierno del sistema: exclusivo del superadministrador. */}
+        {/* Gobierno del sistema. Ciudades y sucursales es de ADMINISTRADOR
+            hacia arriba (el superadministrador tambien pasa esa comprobacion
+            por la jerarquia de roles); sesiones y auditoria son exclusivas
+            del superadministrador. */}
+        <Route
+          path="/sucursales"
+          element={
+            <RutaProtegida rolMinimo="ADMINISTRADOR">
+              <PaginaSucursales />
+            </RutaProtegida>
+          }
+        />
         <Route
           path="/sesiones"
           element={

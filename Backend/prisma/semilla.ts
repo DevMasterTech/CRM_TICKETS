@@ -101,6 +101,18 @@ const CLAVE_DEMOSTRACION = 'Demo.Temporal2026';
  */
 const CON_DEMOSTRACION = process.argv.includes('--demo');
 
+/**
+ * Si se debe salir sin hacer nada cuando ya existan cuentas.
+ *
+ * Lo usa el arranque en Docker, que ejecuta la semilla en cada inicio del
+ * contenedor. La semilla es idempotente, pero su `upsert` reescribe el nombre,
+ * el correo y el rol de las cuentas base: sin esta guarda, reiniciar el
+ * contenedor desharia cualquier cambio hecho despues desde la aplicacion.
+ *
+ *   node dist-scripts/prisma/semilla.js --solo-si-vacio
+ */
+const SOLO_SI_VACIO = process.argv.includes('--solo-si-vacio');
+
 // ---------------------------------------------------------------------------
 // Catalogos
 // ---------------------------------------------------------------------------
@@ -266,7 +278,7 @@ async function sembrarUsuariosDemostracion(): Promise<Usuario[]> {
       nombreUsuario: 'LMENDOZA',
       correo: `laura.mendoza@${DOMINIO}`,
       nombreCompleto: 'Laura Mendoza',
-      rol: Rol.SUPERVISOR,
+      rol: Rol.ADMINISTRADOR,
     },
     {
       nombreUsuario: 'CRUIZ',
@@ -576,6 +588,20 @@ async function sembrarTickets(
 // ---------------------------------------------------------------------------
 
 async function principal(): Promise<void> {
+  if (SOLO_SI_VACIO) {
+    const cuentas = await prisma.usuario.count();
+
+    if (cuentas > 0) {
+      console.log(
+        `La base ya tiene ${cuentas} cuenta(s): no se siembra nada. ` +
+          'Ejecuta la semilla sin --solo-si-vacio para reescribir los catalogos.',
+      );
+      return;
+    }
+
+    console.log('Base sin cuentas: se siembra por primera vez.\n');
+  }
+
   console.log('Sembrando datos iniciales...');
   console.log(' Catalogos:');
 
@@ -595,11 +621,13 @@ async function principal(): Promise<void> {
     const usuariosDemo = await sembrarUsuariosDemostracion();
     const todos = [...usuarios, ...usuariosDemo];
 
-    const admin = todos.find((usuario) => usuario.rol === Rol.ADMINISTRADOR)!;
-    const supervisor = todos.find((usuario) => usuario.rol === Rol.SUPERVISOR)!;
+    const admin = todos.find((usuario) => usuario.nombreUsuario === 'SGN102')!;
+    // Ejecutivo de cuenta de los clientes de demostracion: la cuenta demo con
+    // rol ADMINISTRADOR, no la real, para no mezclar datos de prueba con ella.
+    const ejecutivoDemo = todos.find((usuario) => usuario.nombreUsuario === 'LMENDOZA')!;
     const agentes = todos.filter((usuario) => usuario.rol === Rol.AGENTE);
 
-    const clientes = await sembrarClientes(supervisor.id, ubicaciones);
+    const clientes = await sembrarClientes(ejecutivoDemo.id, ubicaciones);
     const contactos = await sembrarContactos(clientes.map((cliente) => cliente.id));
 
     await sembrarTickets(

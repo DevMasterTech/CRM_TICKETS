@@ -16,6 +16,7 @@ import type { Categoria, Ticket } from '@/tipos/api';
 import {
   ESTADOS_DISPONIBLES,
   PRIORIDADES_DISPONIBLES,
+  codigoLegible,
   etiquetaEstado,
   etiquetaPrioridad,
   formatearDuracion,
@@ -154,7 +155,7 @@ export function PaginaTicketsListado() {
           </div>
 
           <div>
-            <label htmlFor="f-categoria">Categoria</label>
+            <label htmlFor="f-categoria">Categoría</label>
             <select
               id="f-categoria"
               value={filtros.categoriaId}
@@ -183,7 +184,7 @@ export function PaginaTicketsListado() {
           </div>
 
           <div>
-            <label htmlFor="f-asignacion">Asignacion</label>
+            <label htmlFor="f-asignacion">Asignación</label>
             <select
               id="f-asignacion"
               value={filtros.sinAsignar}
@@ -217,8 +218,8 @@ export function PaginaTicketsListado() {
           <SinResultados
             mensaje={
               hayFiltros
-                ? 'Ningun ticket coincide con los filtros aplicados.'
-                : 'Todavia no hay tickets registrados.'
+                ? 'Ningún ticket coincide con los filtros aplicados.'
+                : 'Todavía no hay tickets registrados.'
             }
           />
         ) : (
@@ -228,6 +229,11 @@ export function PaginaTicketsListado() {
                 <thead>
                   <tr>
                     <th>Folio</th>
+                    {/* El código para el cliente se muestra aquí y no solo en
+                        la ficha: es lo que se dicta por teléfono, y tenerlo que
+                        ir a buscar ticket por ticket llevaba a dar el folio por
+                        error, que no sirve para consultar. */}
+                    <th>Código del cliente</th>
                     <th>Asunto</th>
                     <th>Cliente</th>
                     <th>Estado</th>
@@ -244,6 +250,13 @@ export function PaginaTicketsListado() {
                         <Link to={`/tickets/${ticket.id}`} className="texto-mono">
                           {formatearFolio(ticket.folio)}
                         </Link>
+                      </td>
+                      <td
+                        className="texto-mono"
+                        style={{ letterSpacing: '0.04em', whiteSpace: 'nowrap' }}
+                        title="Este es el código que se le entrega al cliente para consultar su ticket."
+                      >
+                        {codigoLegible(ticket.codigoSeguimiento)}
                       </td>
                       <td style={{ maxWidth: 300 }}>
                         <Link to={`/tickets/${ticket.id}`} style={{ color: 'inherit' }}>

@@ -36,10 +36,10 @@ export class SeguimientoControlador {
     name: 'codigo',
     example: 'A7K2-M9XQ',
     description:
-      'Codigo de seguimiento del ticket. Se admite con o sin guion y en cualquier caja.',
+      'Código de seguimiento del ticket. Se admite con o sin guion y en cualquier caja.',
   })
   @ApiOperation({
-    summary: 'Consulta el estado de un ticket sin iniciar sesion.',
+    summary: 'Consulta el estado de un ticket sin iniciar sesión.',
     description:
       'Devuelve el avance del ticket y los comentarios visibles para el cliente. ' +
       'Las notas internas del equipo no se incluyen.',
@@ -47,7 +47,7 @@ export class SeguimientoControlador {
   @ApiResponse({ status: 200, description: 'Estado del ticket.' })
   @ApiResponse({
     status: 404,
-    description: 'No existe un ticket con ese codigo, o el codigo esta mal escrito.',
+    description: 'No existe un ticket con ese código, o el código esta mal escrito.',
   })
   @ApiResponse({ status: 429, description: 'Demasiadas consultas. Espera un minuto.' })
   consultar(@Param('codigo') codigo: string): Promise<TicketPublico> {

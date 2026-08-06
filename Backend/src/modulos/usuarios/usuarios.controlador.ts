@@ -44,7 +44,7 @@ export class UsuariosControlador {
   }
 
   @Get()
-  @Roles(Rol.SUPERVISOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Lista usuarios con filtros y paginacion.' })
   listar(
     @Query() filtros: FiltrarUsuariosDto,
@@ -55,9 +55,9 @@ export class UsuariosControlador {
   // Ruta declarada antes de :id para que "mi-clave" no se interprete como UUID.
   @Patch('mi-clave')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Cambia la contrasena del usuario autenticado.' })
-  @ApiResponse({ status: 204, description: 'Contrasena actualizada.' })
-  @ApiResponse({ status: 401, description: 'La contrasena actual no coincide.' })
+  @ApiOperation({ summary: 'Cambia la contraseña del usuario autenticado.' })
+  @ApiResponse({ status: 204, description: 'Contraseña actualizada.' })
+  @ApiResponse({ status: 401, description: 'La contraseña actual no coincide.' })
   cambiarMiClave(
     @UsuarioActual('id') idUsuario: string,
     @Body() datos: CambiarClaveDto,
@@ -66,7 +66,7 @@ export class UsuariosControlador {
   }
 
   @Get(':id')
-  @Roles(Rol.SUPERVISOR)
+  @Roles(Rol.ADMINISTRADOR)
   @ApiOperation({ summary: 'Obtiene un usuario por su identificador.' })
   obtener(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

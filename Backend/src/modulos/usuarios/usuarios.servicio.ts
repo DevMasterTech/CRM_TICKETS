@@ -106,7 +106,7 @@ export class UsuariosServicio {
     }
 
     if (datos.claveActual === datos.claveNueva) {
-      throw new ErrorReglaNegocio('La nueva contrasena debe ser distinta a la actual.');
+      throw new ErrorReglaNegocio('La nueva contraseña debe ser distinta a la actual.');
     }
 
     const claveHash = await this.hash.cifrar(datos.claveNueva);

@@ -50,6 +50,12 @@ COPY src ./src
 RUN npx prisma generate
 RUN npm run construir
 
+# Los scripts de mantenimiento (semilla y limpieza) se compilan aparte: viven en
+# `prisma/` y el build de la API los excluye. Se necesitan en la imagen final
+# porque ts-node es dependencia de desarrollo y no llega a produccion; sin
+# ellos, un despliegue nuevo arrancaria sin ninguna cuenta con la que entrar.
+RUN npm run construir:scripts
+
 
 # ===========================================================================
 # Etapa 3: imagen final
@@ -69,6 +75,8 @@ ENV NODE_ENV=produccion
 # `node`, asi que no hace falta crearlo.
 COPY --chown=node:node --from=dependencias /app/node_modules ./node_modules
 COPY --chown=node:node --from=constructor /app/dist ./dist
+# Semilla y limpieza ya compiladas a JavaScript, ejecutables sin ts-node.
+COPY --chown=node:node --from=constructor /app/dist-scripts ./dist-scripts
 COPY --chown=node:node --from=constructor /app/node_modules/.prisma ./node_modules/.prisma
 COPY --chown=node:node package*.json ./
 COPY --chown=node:node prisma ./prisma

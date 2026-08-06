@@ -10,6 +10,14 @@ export interface SlaDerivado {
   resolucionIncumplida: boolean;
   /** Activo y a menos de una hora de vencer (o ya vencido). */
   enRiesgo: boolean;
+  /**
+   * Si el plazo lo fijo una persona en lugar de la politica.
+   *
+   * Se expone para que la interfaz lo distinga: un plazo escrito a mano no se
+   * puede explicar por la prioridad del ticket, y sin esta marca parecería un
+   * error de calculo.
+   */
+  plazoManual: boolean;
 }
 
 /** Datos minimos del ticket necesarios para el calculo. */
@@ -18,6 +26,9 @@ export interface DatosSlaTicket {
   estado: EstadoTicket;
   primeraRespuestaEn: Date | null;
   resueltoEn: Date | null;
+  /** Plazos fijados a mano. Nulos significa "usar el de la politica". */
+  vencimientoRespuestaManual?: Date | null;
+  vencimientoResolucionManual?: Date | null;
 }
 
 /**
@@ -55,14 +66,20 @@ export class CalculadorSla {
     politica: Pick<PoliticaSla, 'minutosRespuesta' | 'minutosResolucion'>,
     ahora: Date = new Date(),
   ): SlaDerivado {
-    const vencimientoRespuesta = CalculadorSla.sumarMinutos(
-      ticket.creadoEn,
-      politica.minutosRespuesta,
-    );
-    const vencimientoResolucion = CalculadorSla.sumarMinutos(
-      ticket.creadoEn,
-      politica.minutosResolucion,
-    );
+    // El plazo escrito a mano manda sobre el de la politica. Quien registra el
+    // ticket sabe cosas que la prioridad no expresa (una pieza que hay que
+    // importar, un compromiso pactado con el cliente).
+    const vencimientoRespuesta =
+      ticket.vencimientoRespuestaManual ??
+      CalculadorSla.sumarMinutos(ticket.creadoEn, politica.minutosRespuesta);
+
+    const vencimientoResolucion =
+      ticket.vencimientoResolucionManual ??
+      CalculadorSla.sumarMinutos(ticket.creadoEn, politica.minutosResolucion);
+
+    const plazoManual =
+      ticket.vencimientoRespuestaManual != null ||
+      ticket.vencimientoResolucionManual != null;
 
     const estaActivo = CalculadorSla.ESTADOS_ACTIVOS.includes(ticket.estado);
 
@@ -98,6 +115,7 @@ export class CalculadorSla {
         estaActivo && minutosRestantes !== null
           ? minutosRestantes <= CalculadorSla.MINUTOS_RIESGO
           : false,
+      plazoManual,
     };
   }
 

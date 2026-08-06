@@ -52,12 +52,18 @@ datasource db {
 /// Roles del sistema, usados por el control de acceso basado en roles (RBAC).
 /// Estan ordenados de menor a mayor autoridad; la jerarquia la aplica
 /// RolesGuardia.
+///
+/// Son solo tres a proposito: AGENTE crea y atiende (clientes, tickets),
+/// ADMINISTRADOR recibe las alertas y supervisa, SUPERADMIN gobierna el
+/// sistema pero no participa en la operacion (no puede ser juez y parte de lo
+/// que audita). Se descarto un cuarto rol intermedio (supervisor) por no
+/// aportar una frontera de permisos real entre AGENTE y ADMINISTRADOR.
 enum Rol {
-  /// Opera unicamente los tickets que tiene asignados.
+  /// Crea clientes y tickets, y opera unicamente los que tiene asignados. En
+  /// la interfaz se muestra como "Soporte".
   AGENTE
-  /// Ve todo, reasigna tickets y consulta reportes.
-  SUPERVISOR
-  /// Recibe toda la informacion de tickets y las alertas de tickets estancados.
+  /// Recibe toda la informacion de tickets y las alertas de tickets
+  /// estancados; ve y reasigna cualquier ticket, y consulta reportes.
   ADMINISTRADOR
   /// Control total. No participa en la atencion de tickets: su funcion es
   /// gobernar el sistema (sesiones, auditoria, forzar cierres y reaperturas).
@@ -534,6 +540,18 @@ model Ticket {
   resueltoEn         DateTime? @map("resuelto_en") @db.Timestamptz(3)
   cerradoEn          DateTime? @map("cerrado_en") @db.Timestamptz(3)
 
+  /// Plazos fijados a mano por quien registra el ticket.
+  ///
+  /// Cuando tienen valor MANDAN sobre el calculo de la politica de SLA. No
+  /// contradicen la regla de no almacenar derivados: un plazo escrito por una
+  /// persona no se deriva de nada, es un hecho decidido, igual que `resueltoEn`
+  /// es un hecho observado. Lo que sigue sin almacenarse es el resultado del
+  /// calculo (si vencio, cuanto falta), que se sigue derivando.
+  ///
+  /// Nulos significa "usar el plazo de la politica vigente".
+  vencimientoRespuestaManual  DateTime? @map("vencimiento_respuesta_manual") @db.Timestamptz(3)
+  vencimientoResolucionManual DateTime? @map("vencimiento_resolucion_manual") @db.Timestamptz(3)
+
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
@@ -541,6 +559,8 @@ model Ticket {
   historial      HistorialTicket[]
   notificaciones Notificacion[]
   alertas        AlertaTicket[]
+  /// Items facturados sobre los que se reclama en este ticket.
+  itemsFactura   ItemFacturaTicket[]
 
   @@index([estado, prioridad])
   @@index([agenteAsignadoId, estado])
@@ -551,6 +571,72 @@ model Ticket {
   // Sostiene el calculo de incumplimiento de SLA en la vista.
   @@index([resueltoEn])
   @@map("tickets")
+}
+
+// ===========================================================================
+// ITEMS DE FACTURA REPORTADOS EN UN TICKET
+//
+// Une el ticket con lo que se le facturo al cliente. El ERP es la fuente de
+// verdad de la factura, asi que aqui NO se copia la factura completa: solo lo
+// necesario para saber sobre que producto se reclama.
+//
+// Los datos que si se copian (descripcion, cantidad, precio) se guardan a
+// proposito, no se leen del ERP al mostrar el ticket:
+//
+//   * El precio y la descripcion del catalogo CAMBIAN. Un ticket de hace seis
+//     meses debe seguir mostrando lo que se facturo entonces, no lo que cuesta
+//     hoy. Es el mismo motivo por el que las politicas de SLA se versionan.
+//   * Si el ERP no responde, el ticket se sigue viendo completo. Depender de una
+//     consulta externa para leer un ticket propio seria fragil.
+//
+// No hay clave foranea hacia el ERP porque no puede haberla: la integridad de
+// esa referencia la garantiza el numero de factura, que es inmutable.
+// ===========================================================================
+
+model ItemFacturaTicket {
+  id String @id @default(uuid()) @db.Uuid
+
+  ticketId String @map("ticket_id") @db.Uuid
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  /// Numero de factura tal como lo emite el ERP (004-200-19501).
+  numeroFactura String @map("numero_factura") @db.VarChar(40)
+
+  /// Numero con el secuencial sin ceros a la izquierda. El ERP devuelve el
+  /// mismo documento con dos formatos segun el endpoint, asi que se guarda la
+  /// forma normalizada para poder buscar sin depender de cual llego.
+  numeroFacturaNormalizado String @map("numero_factura_normalizado") @db.VarChar(40)
+
+  /// Fecha de emision, para poder volver a pedir la factura al ERP: solo acepta
+  /// consultas por rango de fechas, nunca por numero.
+  fechaFactura DateTime @map("fecha_factura") @db.Date
+
+  /// Codigo del producto en el ERP. Es lo que se dicta al proveedor o al tecnico.
+  codigoProducto String @map("codigo_producto") @db.VarChar(60)
+
+  /// Descripcion y precio del MOMENTO de la venta, no los actuales.
+  descripcionProducto String  @map("descripcion_producto") @db.VarChar(300)
+  cantidad            Decimal @db.Decimal(14, 4)
+  precioUnitario      Decimal @map("precio_unitario") @db.Decimal(14, 4)
+
+  /// Cuantas unidades de esa linea presentan el problema. Puede ser menos que
+  /// la cantidad facturada: de diez camaras pueden fallar dos.
+  cantidadAfectada Decimal @map("cantidad_afectada") @db.Decimal(14, 4)
+
+  /// Detalle de la falla de ESTE item. El asunto del ticket describe el caso
+  /// completo; aqui va lo particular de cada producto.
+  detalleProblema String? @map("detalle_problema") @db.VarChar(1000)
+
+  creadoEn DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  /// Un mismo producto de una misma factura no se reporta dos veces en el mismo
+  /// ticket: si fallan mas unidades, se ajusta `cantidadAfectada`.
+  @@unique([ticketId, numeroFacturaNormalizado, codigoProducto])
+  @@index([ticketId])
+  /// Sostiene la consulta "que tickets hay sobre esta factura".
+  @@index([numeroFacturaNormalizado])
+  @@index([codigoProducto])
+  @@map("items_factura_ticket")
 }
 
 model ComentarioTicket {

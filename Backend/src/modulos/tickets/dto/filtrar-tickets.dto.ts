@@ -32,7 +32,7 @@ const aBooleano = ({ value }: { value: unknown }): boolean | undefined => {
 };
 
 export class FiltrarTicketsDto extends PaginacionDto {
-  @ApiPropertyOptional({ description: 'Busca por folio, asunto, descripcion o cliente.' })
+  @ApiPropertyOptional({ description: 'Busca por folio, asunto, descripción o cliente.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
@@ -47,7 +47,7 @@ export class FiltrarTicketsDto extends PaginacionDto {
   @IsOptional()
   @Transform(aArreglo)
   @IsArray()
-  @IsEnum(EstadoTicket, { each: true, message: 'Alguno de los estados no es valido.' })
+  @IsEnum(EstadoTicket, { each: true, message: 'Alguno de los estados no es válido.' })
   estado?: EstadoTicket[];
 
   @ApiPropertyOptional({ enum: PrioridadTicket, isArray: true })
@@ -56,7 +56,7 @@ export class FiltrarTicketsDto extends PaginacionDto {
   @IsArray()
   @IsEnum(PrioridadTicket, {
     each: true,
-    message: 'Alguna de las prioridades no es valida.',
+    message: 'Alguna de las prioridades no es válida.',
   })
   prioridad?: PrioridadTicket[];
 
@@ -65,7 +65,7 @@ export class FiltrarTicketsDto extends PaginacionDto {
   @IsUUID('4')
   clienteId?: string;
 
-  @ApiPropertyOptional({ description: 'Filtra por categoria del catalogo.' })
+  @ApiPropertyOptional({ description: 'Filtra por categoría del catálogo.' })
   @IsOptional()
   @IsUUID('4')
   categoriaId?: string;
@@ -84,21 +84,21 @@ export class FiltrarTicketsDto extends PaginacionDto {
 
   @ApiPropertyOptional({
     description:
-      'Solo tickets con SLA de resolucion vencido. Se resuelve contra la vista derivada.',
+      'Solo tickets con SLA de resolución vencido. Se resuelve contra la vista derivada.',
   })
   @IsOptional()
   @Transform(aBooleano)
   slaIncumplido?: boolean;
 
-  @ApiPropertyOptional({ description: 'Fecha inicial de creacion (ISO 8601).' })
+  @ApiPropertyOptional({ description: 'Fecha inicial de creación (ISO 8601).' })
   @IsOptional()
   @Type(() => Date)
-  @IsDate({ message: 'La fecha "desde" no es valida.' })
+  @IsDate({ message: 'La fecha "desde" no es válida.' })
   desde?: Date;
 
-  @ApiPropertyOptional({ description: 'Fecha final de creacion (ISO 8601).' })
+  @ApiPropertyOptional({ description: 'Fecha final de creación (ISO 8601).' })
   @IsOptional()
   @Type(() => Date)
-  @IsDate({ message: 'La fecha "hasta" no es valida.' })
+  @IsDate({ message: 'La fecha "hasta" no es válida.' })
   hasta?: Date;
 }

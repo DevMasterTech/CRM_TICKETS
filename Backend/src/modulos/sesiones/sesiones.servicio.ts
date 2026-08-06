@@ -54,7 +54,7 @@ export class SesionesServicio {
     // Se comprueba la propiedad de forma explicita: aunque el identificador
     // venga del token, nunca se revoca sin confirmar de quien es la sesion.
     if (!sesion || sesion.usuarioId !== usuarioId) {
-      throw new ErrorRecursoNoEncontrado('la sesion', sesionId);
+      throw new ErrorRecursoNoEncontrado('la sesión', sesionId);
     }
 
     await this.repositorio.revocar(sesionId, usuarioId);
@@ -74,15 +74,15 @@ export class SesionesServicio {
   ): Promise<SesionUsuario> {
     if (id === sesionActualId) {
       throw new ErrorReglaNegocio(
-        'No puedes revocar la sesion con la que estas trabajando. ' +
-          'Usa el cierre de sesion normal.',
+        'No puedes revocar la sesión con la que estas trabajando. ' +
+          'Usa el cierre de sesión normal.',
       );
     }
 
     const sesion = await this.repositorio.revocar(id, solicitanteId);
 
     if (!sesion) {
-      throw new ErrorRecursoNoEncontrado('la sesion', id);
+      throw new ErrorRecursoNoEncontrado('la sesión', id);
     }
 
     return sesion;
@@ -98,7 +98,7 @@ export class SesionesServicio {
   ): Promise<{ revocadas: number }> {
     if (usuarioId === solicitanteId) {
       throw new ErrorReglaNegocio(
-        'No puedes revocar todas tus propias sesiones desde aqui: ' +
+        'No puedes revocar todas tus propias sesiones desde aquí: ' +
           'perderias el acceso de inmediato.',
       );
     }

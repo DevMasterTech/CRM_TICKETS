@@ -70,7 +70,7 @@ export class NotificacionesServicio {
     if (!notificacion) {
       // Mismo error si no existe o si es de otra persona: no se revela la
       // existencia de notificaciones ajenas.
-      throw new ErrorRecursoNoEncontrado('la notificacion', id);
+      throw new ErrorRecursoNoEncontrado('la notificación', id);
     }
 
     return notificacion;

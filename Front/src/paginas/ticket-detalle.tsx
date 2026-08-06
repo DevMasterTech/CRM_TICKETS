@@ -9,9 +9,10 @@ import {
 } from '@/componentes/comunes';
 import { useAutenticacion } from '@/contexto/contexto-autenticacion';
 import { usarConsulta } from '@/ganchos/usar-consulta';
-import { ErrorApi, api } from '@/servicios/cliente-api';
+import { ErrorApi, aErrorApi, api } from '@/servicios/cliente-api';
 import type {
   Comentario,
+  ItemFacturaTicket,
   EntradaHistorial,
   EstadoTicket,
   Ticket,
@@ -21,17 +22,14 @@ import {
   ESTADOS_DISPONIBLES,
   etiquetaEstado,
   formatearDuracion,
+  codigoLegible,
+  formatearFecha,
   formatearFechaHora,
   formatearFolio,
   humanizar,
 } from '@/utilidades/formato';
 
 type Pestana = 'comentarios' | 'historial';
-
-/** Agrupa el codigo en dos bloques de cuatro, mas facil de dictar por telefono. */
-function codigoLegible(codigo: string): string {
-  return `${codigo.slice(0, 4)}-${codigo.slice(4)}`;
-}
 
 export function PaginaTicketDetalle() {
   const { id = '' } = useParams();
@@ -69,7 +67,7 @@ export function PaginaTicketDetalle() {
   // Solo quien puede reasignar necesita la lista de agentes.
   const agentes = usarConsulta(
     () =>
-      tieneRol('SUPERVISOR')
+      tieneRol('ADMINISTRADOR')
         ? api.listar<Usuario>('/usuarios', { activo: 'true', limite: 100 })
         : Promise.resolve({
             datos: [],
@@ -82,7 +80,7 @@ export function PaginaTicketDetalle() {
               tieneAnterior: false,
             },
           }),
-    [tieneRol('SUPERVISOR')],
+    [tieneRol('ADMINISTRADOR')],
   );
 
   /** Ejecuta una accion y refresca ticket e historial si sale bien. */
@@ -96,11 +94,7 @@ export function PaginaTicketDetalle() {
       historial.recargar();
       comentarios.recargar();
     } catch (fallo) {
-      setAccionError(
-        fallo instanceof ErrorApi
-          ? fallo
-          : new ErrorApi('ERROR_RED', 'No se pudo completar la accion.', 0),
-      );
+      setAccionError(aErrorApi(fallo));
     } finally {
       setProcesando(false);
     }
@@ -158,11 +152,15 @@ export function PaginaTicketDetalle() {
         {/* ------------------- Columna principal ------------------- */}
         <div>
           <div className="tarjeta" style={{ marginBottom: 16 }}>
-            <div className="tarjeta-titulo">Descripcion</div>
+            <div className="tarjeta-titulo">Descripción</div>
             <div className="tarjeta-cuerpo" style={{ whiteSpace: 'pre-wrap' }}>
               {datos.descripcion}
             </div>
           </div>
+
+          {/* Items facturados sobre los que se reclama. Solo aparece si hay
+              alguno: la mayoria de tickets no vienen de una factura. */}
+          <SeccionItemsFactura ticketId={id} />
 
           <div className="tarjeta">
             <div
@@ -258,7 +256,7 @@ export function PaginaTicketDetalle() {
               )}
 
               <label htmlFor="a-agente">Agente asignado</label>
-              {tieneRol('SUPERVISOR') ? (
+              {tieneRol('ADMINISTRADOR') ? (
                 <select
                   id="a-agente"
                   value={datos.agenteAsignadoId ?? ''}
@@ -371,10 +369,10 @@ export function PaginaTicketDetalle() {
 
           {/* --- Codigo para el cliente --- */}
           <div className="tarjeta" style={{ marginBottom: 16 }}>
-            <div className="tarjeta-titulo">Codigo para el cliente</div>
+            <div className="tarjeta-titulo">Código para el cliente</div>
             <div className="tarjeta-cuerpo">
               <p className="texto-tenue" style={{ margin: '0 0 10px' }}>
-                Con este codigo el cliente consulta el avance de su solicitud sin
+                Con este código el cliente consulta el avance de su solicitud sin
                 necesidad de una cuenta.
               </p>
 
@@ -430,7 +428,7 @@ export function PaginaTicketDetalle() {
                 tono={datos.sla.respuestaIncumplida ? 'peligro' : undefined}
               />
               <Dato
-                etiqueta="Plazo de resolucion"
+                etiqueta="Plazo de resolución"
                 valor={formatearFechaHora(datos.sla.vencimientoResolucion)}
               />
               <Dato
@@ -474,7 +472,7 @@ export function PaginaTicketDetalle() {
                 etiqueta="Contacto"
                 valor={datos.contacto?.nombreCompleto ?? 'Sin contacto'}
               />
-              <Dato etiqueta="Categoria" valor={datos.categoria?.nombre ?? 'Sin categoria'} />
+              <Dato etiqueta="Categoría" valor={datos.categoria?.nombre ?? 'Sin categoría'} />
               <Dato etiqueta="Canal" valor={humanizar(datos.canal)} />
               <Dato etiqueta="Registrado por" valor={datos.creadoPor.nombreCompleto} />
               <Dato etiqueta="Creado" valor={formatearFechaHora(datos.creadoEn)} />
@@ -692,6 +690,99 @@ function SeccionHistorial({
             <div className="texto-tenue">
               {entrada.usuario?.nombreCompleto ?? 'Sistema'}
             </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Items facturados sobre los que se reclama en este ticket.
+ *
+ * Los datos que se muestran (descripción, cantidad, precio) son los del MOMENTO
+ * de la venta y estan guardados en el CRM, no se piden al ERP: el catálogo
+ * cambia y un ticket de hace seis meses debe seguir mostrando lo que se facturó
+ * entonces. Además, así el ticket se lee completo aunque el ERP esté caído.
+ */
+function SeccionItemsFactura({ ticketId }: { ticketId: string }) {
+  const consulta = usarConsulta(
+    () => api.obtener<ItemFacturaTicket[]>(`/tickets/${ticketId}/items-factura`),
+    [ticketId],
+  );
+
+  const items = consulta.datos ?? [];
+
+  // Ni un cargador ni un aviso de error: es informacion complementaria y no
+  // debe estorbar la lectura del ticket cuando no hay ninguna.
+  if (items.length === 0) return null;
+
+  // Un ticket puede reclamar items de mas de una factura.
+  const porFactura = new Map<string, ItemFacturaTicket[]>();
+  for (const item of items) {
+    const grupo = porFactura.get(item.numeroFactura);
+    if (grupo) grupo.push(item);
+    else porFactura.set(item.numeroFactura, [item]);
+  }
+
+  return (
+    <div className="tarjeta" style={{ marginBottom: 16 }}>
+      <div className="tarjeta-titulo">
+        Ítems facturados con problema ({items.length})
+      </div>
+
+      {[...porFactura.entries()].map(([numeroFactura, grupo]) => (
+        <div key={numeroFactura}>
+          <div
+            className="tarjeta-cuerpo"
+            style={{ paddingBottom: 0, paddingTop: 12 }}
+          >
+            <span className="texto-tenue">Factura </span>
+            <Link
+              to={`/facturas/${encodeURIComponent(numeroFactura)}?desde=${grupo[0].fechaFactura.slice(0, 10)}&hasta=${grupo[0].fechaFactura.slice(0, 10)}`}
+              className="texto-mono"
+            >
+              {numeroFactura}
+            </Link>
+            <span className="texto-tenue">
+              {' '}
+              · {formatearFecha(grupo[0].fechaFactura)}
+            </span>
+          </div>
+
+          <div className="tabla-contenedor">
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Descripción</th>
+                  <th style={{ textAlign: 'right' }}>Afectadas</th>
+                  <th style={{ textAlign: 'right' }}>Facturadas</th>
+                  <th style={{ textAlign: 'right' }}>P. unitario</th>
+                  <th>Problema</th>
+                </tr>
+              </thead>
+              <tbody>
+                {grupo.map((item) => (
+                  <tr key={item.id}>
+                    <td className="texto-mono">{item.codigoProducto}</td>
+                    <td style={{ maxWidth: 280 }}>{item.descripcionProducto}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                      {Number(item.cantidadAfectada)}
+                    </td>
+                    <td style={{ textAlign: 'right' }} className="texto-suave">
+                      {Number(item.cantidad)}
+                    </td>
+                    <td style={{ textAlign: 'right' }} className="texto-suave">
+                      {Number(item.precioUnitario).toFixed(2)}
+                    </td>
+                    <td className="texto-suave">
+                      {item.detalleProblema ?? '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       ))}

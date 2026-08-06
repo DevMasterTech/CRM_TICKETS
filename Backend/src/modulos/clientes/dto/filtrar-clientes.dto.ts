@@ -4,14 +4,14 @@ import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginacionDto } from '../../../comun/dto/paginacion.dto';
 
 export class FiltrarClientesDto extends PaginacionDto {
-  @ApiPropertyOptional({ description: 'Busca por razon social, identificacion o correo.' })
+  @ApiPropertyOptional({ description: 'Busca por razón social, identificación o correo.' })
   @IsOptional()
   @IsString()
   @MaxLength(100)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   busqueda?: string;
 
-  @ApiPropertyOptional({ description: 'Filtra por ciudad del catalogo.' })
+  @ApiPropertyOptional({ description: 'Filtra por ciudad del catálogo.' })
   @IsOptional()
   @IsUUID('4')
   ciudadId?: string;

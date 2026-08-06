@@ -44,7 +44,7 @@ export class JwtEstrategia extends PassportStrategy(Strategy, 'jwt') {
     // lugar de aceptarlo sin poder revocarlo.
     if (!carga.jti) {
       throw new UnauthorizedException(
-        'La sesion no es valida. Vuelve a iniciar sesion.',
+        'La sesión no es válida. Vuelve a iniciar sesión.',
       );
     }
 
@@ -54,12 +54,12 @@ export class JwtEstrategia extends PassportStrategy(Strategy, 'jwt') {
     ]);
 
     if (!usuario || !usuario.activo) {
-      throw new UnauthorizedException('La sesion no es valida o fue revocada.');
+      throw new UnauthorizedException('La sesión no es válida o fue revocada.');
     }
 
     if (!sesion) {
       throw new UnauthorizedException(
-        'Tu sesion fue cerrada. Vuelve a iniciar sesion.',
+        'Tu sesión fue cerrada. Vuelve a iniciar sesión.',
       );
     }
 

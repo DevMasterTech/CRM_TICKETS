@@ -14,6 +14,7 @@ import { InterceptorAuditoria } from './modulos/auditoria/interceptor-auditoria'
 import { CatalogosModulo } from './modulos/catalogos/catalogos.modulo';
 import { ClientesModulo } from './modulos/clientes/clientes.modulo';
 import { ContactosModulo } from './modulos/contactos/contactos.modulo';
+import { FacturacionModulo } from './modulos/facturacion/facturacion.modulo';
 import { NotificacionesModulo } from './modulos/notificaciones/notificaciones.modulo';
 import { ReportesModulo } from './modulos/reportes/reportes.modulo';
 import { SaludModulo } from './modulos/salud/salud.modulo';
@@ -63,6 +64,8 @@ import { UsuariosModulo } from './modulos/usuarios/usuarios.modulo';
     NotificacionesModulo,
     TicketsModulo,
     ReportesModulo,
+    // Consulta de facturas del ERP, de solo lectura.
+    FacturacionModulo,
   ],
   providers: [
     // El orden de declaracion es el orden de ejecucion de los guardias:

@@ -41,7 +41,7 @@ export class ClientesServicio {
     ) {
       throw new ErrorRecursoDuplicado(
         'un cliente',
-        'identificacion fiscal',
+        'identificación fiscal',
         datos.identificacion,
       );
     }
@@ -74,7 +74,7 @@ export class ClientesServicio {
     ) {
       throw new ErrorRecursoDuplicado(
         'un cliente',
-        'identificacion fiscal',
+        'identificación fiscal',
         datos.identificacion,
       );
     }

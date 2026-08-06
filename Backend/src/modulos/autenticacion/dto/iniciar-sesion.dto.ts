@@ -6,7 +6,7 @@ export class IniciarSesionDto {
   @ApiProperty({
     example: 'ADM102',
     description:
-      'Nombre de usuario o correo electronico. Se acepta cualquiera de los dos, ' +
+      'Nombre de usuario o correo electrónico. Se acepta cualquiera de los dos, ' +
       'sin distinguir mayusculas.',
   })
   @IsString({ message: 'Indica tu usuario o correo.' })
@@ -20,7 +20,7 @@ export class IniciarSesionDto {
   // Aqui no se valida la fuerza de la contrasena, solo que venga algo: la
   // politica se aplica al crearla o cambiarla, no al usarla. Validarla al
   // entrar impediria el acceso a cuentas creadas con una politica anterior.
-  @MinLength(1, { message: 'La contrasena es obligatoria.' })
+  @MinLength(1, { message: 'La contraseña es obligatoria.' })
   @MaxLength(72)
   clave: string;
 }

@@ -1,4 +1,4 @@
-import type { EstadoTicket, PrioridadTicket } from '@/tipos/api';
+import type { EstadoTicket, PrioridadTicket, Rol } from '@/tipos/api';
 
 /**
  * Formato y presentacion de datos.
@@ -105,6 +105,33 @@ export const PRIORIDADES_DISPONIBLES = Object.keys(PRIORIDADES) as PrioridadTick
 export function humanizar(valor: string): string {
   const enMinusculas = valor.toLowerCase().replace(/_/g, ' ');
   return enMinusculas.charAt(0).toUpperCase() + enMinusculas.slice(1);
+}
+
+/**
+ * Nombre del rol tal como lo ve el usuario.
+ *
+ * AGENTE se muestra como "Soporte": es quien crea clientes y atiende
+ * tickets, y ese es el nombre con el que se conoce el area puertas afuera del
+ * codigo. El valor interno del enum (AGENTE) no cambia, solo su etiqueta.
+ */
+const ROLES: Record<Rol, string> = {
+  AGENTE: 'Soporte',
+  ADMINISTRADOR: 'Administrador',
+  SUPERADMIN: 'Superadministrador',
+};
+
+export function etiquetaRol(rol: Rol): string {
+  return ROLES[rol];
+}
+
+/**
+ * Agrupa el codigo de seguimiento en dos bloques de cuatro (SPTB-YW69).
+ *
+ * Se dicta por telefono, y ocho caracteres seguidos se pierden a la mitad. El
+ * guion es solo presentacion: la consulta publica acepta el codigo con o sin el.
+ */
+export function codigoLegible(codigo: string): string {
+  return `${codigo.slice(0, 4)}-${codigo.slice(4)}`;
 }
 
 // ---------------------------------------------------------------------------

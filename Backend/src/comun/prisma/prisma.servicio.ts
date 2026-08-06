@@ -28,7 +28,7 @@ export class PrismaServicio
 
   async onModuleInit(): Promise<void> {
     await this.$connect();
-    this.registro.log('Conexion con PostgreSQL establecida.');
+    this.registro.log('Conexión con PostgreSQL establecida.');
 
     this.$on('warn', (evento) => this.registro.warn(evento.message));
     this.$on('error', (evento) => this.registro.error(evento.message));
@@ -37,7 +37,7 @@ export class PrismaServicio
   async onModuleDestroy(): Promise<void> {
     // Cierre ordenado: evita conexiones colgadas al reiniciar el proceso.
     await this.$disconnect();
-    this.registro.log('Conexion con PostgreSQL cerrada.');
+    this.registro.log('Conexión con PostgreSQL cerrada.');
   }
 
   /**

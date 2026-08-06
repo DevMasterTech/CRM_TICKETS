@@ -120,31 +120,52 @@ export function CampanaNotificaciones() {
         type="button"
         onClick={() => void alternar()}
         aria-label={`Notificaciones${noLeidas > 0 ? `: ${noLeidas} sin leer` : ''}`}
+        title="Notificaciones"
         style={{
           position: 'relative',
-          width: '100%',
-          background: 'transparent',
-          border: '1px solid #334155',
-          color: '#cbd5e1',
-          textAlign: 'left',
+          display: 'grid',
+          placeItems: 'center',
+          width: 38,
+          height: 38,
+          padding: 0,
+          borderRadius: '50%',
+          background: abierto ? 'var(--color-superficie-alt)' : 'transparent',
+          border: '1px solid var(--color-borde)',
+          color: 'var(--color-texto)',
+          cursor: 'pointer',
         }}
       >
-        Avisos
+        {/* Campana dibujada en SVG: no depende de una fuente de iconos. */}
+        <svg
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+
         {noLeidas > 0 && (
           <span
             style={{
               position: 'absolute',
-              top: -6,
-              right: -6,
-              minWidth: 19,
-              height: 19,
+              top: -3,
+              right: -3,
+              minWidth: 18,
+              height: 18,
               padding: '0 5px',
               borderRadius: 999,
               background: 'var(--color-peligro)',
               color: '#fff',
-              fontSize: 11,
+              fontSize: 10,
               fontWeight: 700,
-              lineHeight: '19px',
+              lineHeight: '18px',
               textAlign: 'center',
             }}
           >
@@ -157,11 +178,13 @@ export function CampanaNotificaciones() {
         <div
           className="tarjeta"
           style={{
+            // Se abre hacia abajo y anclado a la derecha, que es donde vive el
+            // boton: anclarlo a la izquierda lo sacaria de la ventana.
             position: 'absolute',
-            bottom: 'calc(100% + 8px)',
-            left: 0,
+            top: 'calc(100% + 8px)',
+            right: 0,
             width: 340,
-            maxHeight: 420,
+            maxHeight: 'min(420px, calc(100vh - 90px))',
             overflowY: 'auto',
             zIndex: 40,
             boxShadow: 'var(--sombra-media)',

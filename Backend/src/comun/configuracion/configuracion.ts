@@ -77,6 +77,27 @@ export const configuracion = () => ({
     minutosRevision: numero('MINUTOS_REVISION_TICKETS', 15),
     urlAplicacion: process.env.URL_APLICACION ?? 'http://localhost:8080',
   },
+
+  /**
+   * ERP Insoft, para consultar facturas.
+   *
+   * La credencial vive SOLO aqui, en el backend. Nunca se envia al navegador:
+   * da acceso de lectura a clientes, ventas, costos y utilidades de toda la
+   * empresa, asi que el frontend consulta al CRM y el CRM consulta al ERP.
+   *
+   * Sin ERP_URL la integracion queda apagada y las pantallas de facturas
+   * avisan que no esta configurada, en lugar de fallar sin explicacion.
+   */
+  erp: {
+    url: process.env.ERP_URL ?? '',
+    autorizacion: process.env.ERP_AUTORIZACION ?? '',
+    empresa: process.env.ERP_EMPRESA ?? '102',
+    // El catalogo de productos son ~5 MB y cambia poco: no se pide en cada
+    // consulta.
+    minutosCache: numero('ERP_MINUTOS_CACHE', 60),
+    // Holgado a proposito: el ERP tarda varios segundos en rangos amplios.
+    segundosEspera: numero('ERP_SEGUNDOS_ESPERA', 60),
+  },
 });
 
 /** Tipo derivado de la configuracion, para inyectarla con seguridad de tipos. */

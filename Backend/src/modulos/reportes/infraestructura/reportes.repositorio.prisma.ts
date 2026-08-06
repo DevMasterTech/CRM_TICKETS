@@ -158,7 +158,7 @@ export class ReportesRepositorioPrisma implements ReportesRepositorio {
     >`
       SELECT
         c."id"                          AS categoria_id,
-        COALESCE(c."nombre", 'Sin categoria') AS nombre,
+        COALESCE(c."nombre", 'Sin categoría') AS nombre,
         COUNT(t."id")                   AS cantidad
       FROM "tickets" t
       LEFT JOIN "categorias_ticket" c ON c."id" = t."categoria_id"

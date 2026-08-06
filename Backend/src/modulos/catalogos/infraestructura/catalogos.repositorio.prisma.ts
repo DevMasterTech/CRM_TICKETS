@@ -78,6 +78,21 @@ export class CatalogosRepositorioPrisma implements CatalogosRepositorio {
     return encontrada !== null;
   }
 
+  async actualizarSucursal(
+    id: string,
+    datos: Partial<DatosSucursal> & { activa?: boolean },
+  ): Promise<SucursalConCiudad> {
+    return this.prisma.sucursal.update({
+      where: { id },
+      data: datos,
+      include: { ciudad: true },
+    });
+  }
+
+  async contarClientesDeSucursal(id: string): Promise<number> {
+    return this.prisma.cliente.count({ where: { sucursalId: id } });
+  }
+
   // -------------------------------------------------------------------------
   // Categorias
   // -------------------------------------------------------------------------

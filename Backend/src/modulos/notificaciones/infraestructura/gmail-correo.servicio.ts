@@ -41,7 +41,7 @@ export class GmailCorreoServicio implements ServicioCorreo, OnModuleDestroy {
       this.registro.warn(
         'CORREO_HABILITADO=true pero faltan CORREO_HOST, CORREO_USUARIO o ' +
           'CORREO_CLAVE. El canal de correo queda desactivado; las ' +
-          'notificaciones dentro de la aplicacion siguen funcionando.',
+          'notificaciones dentro de la aplicación siguen funcionando.',
       );
       return;
     }
@@ -49,7 +49,7 @@ export class GmailCorreoServicio implements ServicioCorreo, OnModuleDestroy {
     if (!this.habilitado) {
       this.registro.log(
         'Canal de correo desactivado (CORREO_HABILITADO=false). Las ' +
-          'notificaciones solo se entregaran dentro de la aplicacion.',
+          'notificaciones solo se entregaran dentro de la aplicación.',
       );
       return;
     }

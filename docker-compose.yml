@@ -114,6 +114,16 @@ services:
       MINUTOS_REVISION_TICKETS: ${MINUTOS_REVISION_TICKETS:-15}
       URL_APLICACION: ${URL_APLICACION:-http://localhost:8080}
 
+      # --- ERP Insoft (consulta de facturas, solo lectura) ---
+      # La credencial llega del .env y no queda en la imagen. Solo el backend la
+      # conoce: el navegador consulta al CRM y el CRM consulta al ERP.
+      # Sin ERP_URL la integracion queda apagada y las pantallas lo avisan.
+      ERP_URL: ${ERP_URL:-}
+      ERP_AUTORIZACION: ${ERP_AUTORIZACION:-}
+      ERP_EMPRESA: ${ERP_EMPRESA:-102}
+      ERP_MINUTOS_CACHE: ${ERP_MINUTOS_CACHE:-60}
+      ERP_SEGUNDOS_ESPERA: ${ERP_SEGUNDOS_ESPERA:-60}
+
     # No se publica al host: solo el frontend habla con la API.
     expose:
       - '3000'
@@ -124,10 +134,18 @@ services:
         # arranque: sin esto la API falla en el primer intento de conectarse.
         condition: service_healthy
 
-    # Las migraciones se aplican al arrancar, antes de servir peticiones. Es
-    # idempotente: si ya estan aplicadas, no hace nada.
+    # Arranque en tres pasos, antes de servir peticiones:
+    #
+    #  1. Migraciones. Idempotente: si ya estan aplicadas, no hace nada.
+    #  2. Semilla, solo si la base no tiene ninguna cuenta. Sin esto, un
+    #     despliegue nuevo quedaria con el esquema listo pero sin usuarios con
+    #     los que entrar. La guarda `--solo-si-vacio` evita que un reinicio del
+    #     contenedor reescriba cuentas y catalogos ya en uso.
+    #  3. La API.
     command: >-
-      sh -c "npx prisma migrate deploy && node dist/main.js"
+      sh -c "npx prisma migrate deploy &&
+             node dist-scripts/prisma/semilla.js --solo-si-vacio &&
+             node dist/main.js"
 
     deploy:
       resources:

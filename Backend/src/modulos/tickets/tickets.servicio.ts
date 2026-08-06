@@ -5,6 +5,7 @@ import {
   ComentarioTicket,
   EstadoTicket,
   HistorialTicket,
+  ItemFacturaTicket,
   PrioridadTicket,
   Rol,
   Ticket,
@@ -23,6 +24,7 @@ import {
   USUARIO_REPOSITORIO,
   UsuarioRepositorio,
 } from '../usuarios/dominio/usuario.repositorio';
+import { normalizarNumero } from '../facturacion/dominio/factura';
 import { CalculadorSla, SlaDerivado } from './dominio/calculador-sla';
 import { MaquinaEstadosTicket } from './dominio/maquina-estados-ticket';
 import { PoliticaAccesoTicket } from './dominio/politica-acceso-ticket';
@@ -38,6 +40,7 @@ import { AsignarTicketDto } from './dto/asignar-ticket.dto';
 import { CambiarEstadoDto } from './dto/cambiar-estado.dto';
 import { CrearComentarioDto } from './dto/crear-comentario.dto';
 import { CrearTicketDto } from './dto/crear-ticket.dto';
+import { VincularItemsFacturaDto } from './dto/vincular-items-factura.dto';
 import { FiltrarTicketsDto } from './dto/filtrar-tickets.dto';
 
 /**
@@ -98,6 +101,11 @@ export class TicketsServicio {
     // politica cambia despues, y sin duplicar datos.
     const politica = await this.catalogos.obtenerPoliticaVigenteOFallar(prioridad);
 
+    const plazos = this.validarPlazos(
+      datos.vencimientoRespuesta,
+      datos.vencimientoResolucion,
+    );
+
     return this.repositorio.crear({
       asunto: datos.asunto,
       descripcion: datos.descripcion,
@@ -109,7 +117,50 @@ export class TicketsServicio {
       canal: datos.canal ?? CanalOrigen.PORTAL_WEB,
       politicaSlaId: politica.id,
       creadoPorId: autor.id,
+      vencimientoRespuestaManual: plazos.respuesta,
+      vencimientoResolucionManual: plazos.resolucion,
     });
+  }
+
+  /**
+   * Valida los plazos escritos a mano y los convierte a Date.
+   *
+   * Dos reglas, ambas de sentido comun pero que conviene impedir en el servidor
+   * y no solo en el formulario: resolver no puede vencer antes de responder, y
+   * un plazo en el pasado nace incumplido, lo que casi siempre es un error de
+   * tecleo (el ano equivocado) y no una decision.
+   */
+  private validarPlazos(
+    respuestaIso?: string | null,
+    resolucionIso?: string | null,
+  ): { respuesta: Date | null; resolucion: Date | null } {
+    const respuesta = respuestaIso ? new Date(respuestaIso) : null;
+    const resolucion = resolucionIso ? new Date(resolucionIso) : null;
+
+    if (respuesta && resolucion && resolucion < respuesta) {
+      throw new ErrorReglaNegocio(
+        'El plazo de resolucion no puede ser anterior al de primera respuesta.',
+      );
+    }
+
+    const ahora = Date.now();
+    // Un minuto de margen: al enviar el formulario, la hora elegida ya quedo
+    // unos segundos atras y rechazarla seria desconcertante.
+    const limite = ahora - 60_000;
+
+    if (respuesta && respuesta.getTime() < limite) {
+      throw new ErrorReglaNegocio(
+        'El plazo de primera respuesta esta en el pasado. Revisa la fecha.',
+      );
+    }
+
+    if (resolucion && resolucion.getTime() < limite) {
+      throw new ErrorReglaNegocio(
+        'El plazo de resolucion esta en el pasado. Revisa la fecha.',
+      );
+    }
+
+    return { respuesta, resolucion };
   }
 
   // -------------------------------------------------------------------------
@@ -208,7 +259,7 @@ export class TicketsServicio {
         accion: AccionHistorial.ACTUALIZACION_DATOS,
         usuarioId: solicitante.id,
         campo: 'descripcion',
-        descripcion: 'Se modifico la descripcion del ticket.',
+        descripcion: 'Se modifico la descripción del ticket.',
       });
     }
 
@@ -259,7 +310,7 @@ export class TicketsServicio {
         valorNuevo: datos.prioridad,
         descripcion:
           `Los plazos pasan a ${politica.minutosRespuesta} min de respuesta ` +
-          `y ${politica.minutosResolucion} min de resolucion.`,
+          `y ${politica.minutosResolucion} min de resolución.`,
       });
     }
 
@@ -486,6 +537,87 @@ export class TicketsServicio {
   }
 
   // -------------------------------------------------------------------------
+  // Items de factura reportados
+  // -------------------------------------------------------------------------
+
+  /**
+   * Vincula al ticket los items facturados que presentan el problema.
+   *
+   * Los datos del producto llegan del cliente y se guardan tal como vienen, en
+   * lugar de volver a consultarlos al ERP. Es deliberado: son el precio y la
+   * descripcion QUE SE FACTURARON, y el catalogo del ERP cambia. Consultarlos de
+   * nuevo mostraria el precio de hoy en un ticket de hace seis meses.
+   *
+   * La contrapartida es que un cliente malicioso podria enviar una descripcion
+   * inventada. Se acepta porque quien llama ya esta autenticado y todo queda en
+   * la auditoria; el numero de factura y el codigo de producto, que son lo que
+   * identifica el reclamo, siempre se pueden contrastar contra el ERP.
+   */
+  async vincularItemsFactura(
+    id: string,
+    datos: VincularItemsFacturaDto,
+    solicitante: UsuarioAutenticado,
+  ): Promise<ItemFacturaTicket[]> {
+    const ticket = await this.obtenerOFallar(id);
+    PoliticaAccesoTicket.validarEscritura(solicitante, ticket);
+
+    if (
+      MaquinaEstadosTicket.esFinal(ticket.estado) &&
+      !PoliticaAccesoTicket.puedeForzar(solicitante)
+    ) {
+      throw new ErrorReglaNegocio(
+        `No se pueden cambiar los items de un ticket en estado ${ticket.estado}. Reabrelo primero.`,
+      );
+    }
+
+    // Regla de negocio: no se puede reclamar por mas unidades de las que se
+    // facturaron. Sin esto, un error de tecleo produciria una garantia por 100
+    // equipos cuando se vendieron 2.
+    for (const item of datos.items) {
+      if (item.cantidadAfectada > item.cantidad) {
+        throw new ErrorReglaNegocio(
+          `El item ${item.codigoProducto} tiene ${item.cantidadAfectada} unidad(es) ` +
+            `con problema, pero solo se facturaron ${item.cantidad}.`,
+        );
+      }
+    }
+
+    // Un mismo producto no puede venir dos veces: la restriccion unica de la
+    // base lo impediria con un error opaco, asi que se explica antes.
+    const codigos = datos.items.map((item) => item.codigoProducto);
+    const repetido = codigos.find(
+      (codigo, indice) => codigos.indexOf(codigo) !== indice,
+    );
+
+    if (repetido) {
+      throw new ErrorReglaNegocio(
+        `El item ${repetido} aparece dos veces. Indica la cantidad afectada en una sola linea.`,
+      );
+    }
+
+    return this.repositorio.reemplazarItemsFactura({
+      ticketId: id,
+      usuarioId: solicitante.id,
+      numeroFactura: datos.numeroFactura,
+      numeroFacturaNormalizado: normalizarNumero(datos.numeroFactura),
+      // La fecha llega como 'AAAA-MM-DD' y la columna es DATE: se construye en
+      // UTC para que no se corra un dia segun la zona horaria del servidor.
+      fechaFactura: new Date(`${datos.fechaFactura}T00:00:00Z`),
+      items: datos.items,
+    });
+  }
+
+  async listarItemsFactura(
+    id: string,
+    solicitante: UsuarioAutenticado,
+  ): Promise<ItemFacturaTicket[]> {
+    const ticket = await this.obtenerOFallar(id);
+    PoliticaAccesoTicket.validarLectura(solicitante, ticket);
+
+    return this.repositorio.listarItemsFactura(id);
+  }
+
+  // -------------------------------------------------------------------------
   // Apoyo
   // -------------------------------------------------------------------------
 
@@ -552,9 +684,10 @@ export class TicketsServicio {
       );
     }
 
-    // Los tres roles atienden tickets; se valida de forma explicita para que
-    // agregar un rol futuro sin permiso operativo falle aqui y no en silencio.
-    const rolesOperativos: Rol[] = [Rol.AGENTE, Rol.SUPERVISOR, Rol.ADMINISTRADOR];
+    // AGENTE y ADMINISTRADOR atienden tickets; se valida de forma explicita
+    // para que agregar un rol futuro sin permiso operativo falle aqui y no en
+    // silencio.
+    const rolesOperativos: Rol[] = [Rol.AGENTE, Rol.ADMINISTRADOR];
     if (!rolesOperativos.includes(agente.rol)) {
       throw new ErrorReglaNegocio('El usuario indicado no puede atender tickets.');
     }

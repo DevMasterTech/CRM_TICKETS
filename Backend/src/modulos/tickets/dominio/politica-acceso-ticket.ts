@@ -10,7 +10,7 @@ import { UsuarioAutenticado } from '../../autenticacion/dominio/carga-jwt';
  * distintas y mezclarlas produce controladores llenos de condicionales.
  *
  * Politica vigente:
- *  - SUPERADMIN, ADMINISTRADOR y SUPERVISOR ven y editan todo.
+ *  - SUPERADMIN y ADMINISTRADOR ven y editan todo.
  *  - AGENTE solo opera los tickets que tiene asignados, y puede tomar los que
  *    esten sin asignar.
  *  - Solo SUPERADMIN puede forzar operaciones que las reglas normales prohiben
@@ -22,7 +22,6 @@ export class PoliticaAccesoTicket {
   private static readonly ROLES_AMPLIOS: readonly Rol[] = [
     Rol.SUPERADMIN,
     Rol.ADMINISTRADOR,
-    Rol.SUPERVISOR,
   ];
 
   static tieneVisibilidadTotal(usuario: UsuarioAutenticado): boolean {
@@ -44,7 +43,7 @@ export class PoliticaAccesoTicket {
   static validarForzado(usuario: UsuarioAutenticado): void {
     if (!PoliticaAccesoTicket.puedeForzar(usuario)) {
       throw new ErrorAccesoDenegado(
-        'Solo el superadministrador puede forzar esta operacion.',
+        'Solo el superadministrador puede forzar esta operación.',
       );
     }
   }
@@ -93,7 +92,7 @@ export class PoliticaAccesoTicket {
     if (!esResponsable && !estaSinAsignar) {
       throw new ErrorAccesoDenegado(
         'Solo puedes modificar los tickets que tienes asignados. ' +
-          'Pide a un supervisor que te lo reasigne.',
+          'Pide a un administrador que te lo reasigne.',
       );
     }
   }

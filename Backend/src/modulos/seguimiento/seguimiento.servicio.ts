@@ -56,7 +56,6 @@ export class SeguimientoServicio {
       asunto: ticket.asunto,
       descripcion: ticket.descripcion,
       estado: ticket.estado,
-      prioridad: ticket.prioridad,
       canal: ticket.canal,
       categoria: ticket.categoria,
       cliente: ticket.razonSocialCliente,
@@ -89,17 +88,27 @@ export class SeguimientoServicio {
     estadoActual: EstadoTicket,
   ): PasoSeguimiento[] {
     const pasos = registros.map((registro): PasoSeguimiento => {
-      const estado =
-        registro.accion === AccionHistorial.CREACION
-          ? EstadoTicket.ABIERTO
-          : (registro.estadoNuevo as EstadoTicket | null);
+      const esCreacion = registro.accion === AccionHistorial.CREACION;
+
+      const estado = esCreacion
+        ? EstadoTicket.ABIERTO
+        : (registro.estadoNuevo as EstadoTicket | null);
 
       return {
         estado: estado ?? estadoActual,
         fecha: registro.creadoEn.toISOString(),
-        // Se limpia la marca interna de los cambios forzados: al cliente no le
-        // aporta nada saber que un superadministrador salto una validacion.
-        detalle: this.limpiarDetalle(registro.descripcion),
+        detalle: esCreacion
+          ? // El detalle que guarda el historial en la creacion es metadato
+            // interno ("Ticket creado con prioridad MEDIA por canal
+            // PORTAL_WEB"): nombra la prioridad, que no se expone, y en jerga
+            // del sistema. Se sustituye por una frase dirigida al cliente; el
+            // canal y la fecha ya se muestran aparte en la ficha.
+            'Recibimos tu solicitud y quedo registrada.'
+          : // En los cambios de estado el detalle es el motivo que escribio el
+            // equipo, que si le interesa al cliente. Solo se le quita la marca
+            // de los cambios forzados: no le aporta nada saber que un
+            // superadministrador salto una validacion.
+            this.limpiarDetalle(registro.descripcion),
       };
     });
 

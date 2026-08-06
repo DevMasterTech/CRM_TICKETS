@@ -32,7 +32,8 @@ export class SeguimientoRepositorioPrisma implements SeguimientoRepositorio {
         asunto: true,
         descripcion: true,
         estado: true,
-        prioridad: true,
+        // La prioridad no se selecciona: no se expone al cliente y traerla
+        // "por si acaso" es justo como termina filtrandose sin querer.
         canal: true,
         creadoEn: true,
         primeraRespuestaEn: true,
@@ -54,7 +55,6 @@ export class SeguimientoRepositorioPrisma implements SeguimientoRepositorio {
       asunto: ticket.asunto,
       descripcion: ticket.descripcion,
       estado: ticket.estado,
-      prioridad: ticket.prioridad,
       canal: ticket.canal,
       categoria: ticket.categoria?.nombre ?? null,
       razonSocialCliente: ticket.cliente.razonSocial,

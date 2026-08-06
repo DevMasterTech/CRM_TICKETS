@@ -9,7 +9,7 @@ import {
 import { usarConsulta } from '@/ganchos/usar-consulta';
 import { ErrorApi, api } from '@/servicios/cliente-api';
 import type { RegistroAuditoria, ResumenAuditoria, ResumenVigilancia } from '@/tipos/api';
-import { formatearFechaHora, humanizar } from '@/utilidades/formato';
+import { etiquetaRol, formatearFechaHora, humanizar } from '@/utilidades/formato';
 
 const ENTIDADES = [
   'tickets',
@@ -104,7 +104,7 @@ export function PaginaAuditoria() {
     <div>
       <div className="fila-espaciada" style={{ marginBottom: 16 }}>
         <div>
-          <h1>Auditoria</h1>
+          <h1>Auditoría</h1>
           <p className="texto-tenue" style={{ margin: '2px 0 0' }}>
             Operaciones que modificaron datos, incluidas las rechazadas.
           </p>
@@ -143,14 +143,14 @@ export function PaginaAuditoria() {
           }}
         >
           <TarjetaIndicador
-            titulo="Operaciones (30 dias)"
+            titulo="Operaciones (30 días)"
             valor={resumen.datos.total}
           />
           <TarjetaIndicador
             titulo="Rechazadas"
             valor={resumen.datos.fallidas}
             tono={resumen.datos.fallidas > 0 ? 'alerta' : 'exito'}
-            detalle="Codigo 400 o superior"
+            detalle="Código 400 o superior"
           />
           <TarjetaIndicador
             titulo="Entidad mas tocada"
@@ -286,7 +286,7 @@ export function PaginaAuditoria() {
                         <td>
                           {registro.rolUsuario ? (
                             <span className="etiqueta etiqueta-neutro">
-                              {humanizar(registro.rolUsuario)}
+                              {etiquetaRol(registro.rolUsuario)}
                             </span>
                           ) : (
                             '—'

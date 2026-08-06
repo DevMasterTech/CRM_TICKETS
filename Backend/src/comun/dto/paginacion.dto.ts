@@ -9,24 +9,24 @@ import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
  * propios, sin volver a declarar pagina/limite/orden.
  */
 export class PaginacionDto {
-  @ApiPropertyOptional({ description: 'Numero de pagina (base 1)', default: 1 })
+  @ApiPropertyOptional({ description: 'Número de página (base 1)', default: 1 })
   @IsOptional()
   @Type(() => Number)
-  @IsInt({ message: 'La pagina debe ser un numero entero.' })
-  @Min(1, { message: 'La pagina minima es 1.' })
+  @IsInt({ message: 'La página debe ser un número entero.' })
+  @Min(1, { message: 'La página minima es 1.' })
   pagina: number = 1;
 
   @ApiPropertyOptional({
-    description: 'Registros por pagina',
+    description: 'Registros por página',
     default: 20,
     maximum: 100,
   })
   @IsOptional()
   @Type(() => Number)
-  @IsInt({ message: 'El limite debe ser un numero entero.' })
-  @Min(1, { message: 'El limite minimo es 1.' })
+  @IsInt({ message: 'El límite debe ser un número entero.' })
+  @Min(1, { message: 'El límite mínimo es 1.' })
   // Tope duro: evita que un cliente pida 1.000.000 de filas y tumbe la base.
-  @Max(100, { message: 'El limite maximo es 100 registros por pagina.' })
+  @Max(100, { message: 'El límite máximo es 100 registros por página.' })
   limite: number = 20;
 
   @ApiPropertyOptional({ description: 'Campo por el cual ordenar' })
@@ -36,7 +36,7 @@ export class PaginacionDto {
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })
   @IsOptional()
-  @IsIn(['asc', 'desc'], { message: 'La direccion debe ser "asc" o "desc".' })
+  @IsIn(['asc', 'desc'], { message: 'La dirección debe ser "asc" o "desc".' })
   direccion: 'asc' | 'desc' = 'desc';
 
   /** Desplazamiento calculado para la consulta SQL. */

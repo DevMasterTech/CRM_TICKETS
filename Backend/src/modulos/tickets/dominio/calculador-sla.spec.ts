@@ -37,6 +37,83 @@ describe('CalculadorSla', () => {
       expect(sla.vencimientoRespuesta.toISOString()).toBe('2026-08-04T10:30:00.000Z');
       expect(sla.vencimientoResolucion.toISOString()).toBe('2026-08-04T14:00:00.000Z');
     });
+
+    it('no marca plazo manual cuando los plazos vienen de la politica', () => {
+      expect(CalculadorSla.calcular(ticket(), politica, ahora).plazoManual).toBe(false);
+    });
+  });
+
+  describe('plazos fijados a mano', () => {
+    it('el plazo manual manda sobre el de la politica', () => {
+      const sla = CalculadorSla.calcular(
+        ticket({
+          vencimientoResolucionManual: new Date('2026-08-20T17:00:00.000Z'),
+        }),
+        politica,
+        ahora,
+      );
+
+      // La politica daria 18:00 del mismo dia; el manual la desplaza al dia 20.
+      expect(sla.vencimientoResolucion.toISOString()).toBe('2026-08-20T17:00:00.000Z');
+      expect(sla.plazoManual).toBe(true);
+    });
+
+    it('un plazo manual solo reemplaza el suyo, el otro sigue derivado', () => {
+      const sla = CalculadorSla.calcular(
+        ticket({
+          vencimientoRespuestaManual: new Date('2026-08-04T11:00:00.000Z'),
+        }),
+        politica,
+        ahora,
+      );
+
+      expect(sla.vencimientoRespuesta.toISOString()).toBe('2026-08-04T11:00:00.000Z');
+      // La resolucion sigue saliendo de la politica: 10:00 + 8 h.
+      expect(sla.vencimientoResolucion.toISOString()).toBe('2026-08-04T18:00:00.000Z');
+      expect(sla.plazoManual).toBe(true);
+    });
+
+    it('el incumplimiento se mide contra el plazo manual, no contra la politica', () => {
+      // Segun la politica la respuesta vencia a las 12:00 y ya son las 12:00,
+      // asi que estaria incumplida. Con el plazo manual a las 14:00, no.
+      const sla = CalculadorSla.calcular(
+        ticket({
+          vencimientoRespuestaManual: new Date('2026-08-04T14:00:00.000Z'),
+        }),
+        politica,
+        ahora,
+      );
+
+      expect(sla.respuestaIncumplida).toBe(false);
+    });
+
+    it('los minutos restantes se cuentan contra el plazo manual', () => {
+      const sla = CalculadorSla.calcular(
+        ticket({
+          vencimientoResolucionManual: new Date('2026-08-04T15:00:00.000Z'),
+        }),
+        politica,
+        ahora,
+      );
+
+      // De las 12:00 a las 15:00 hay 180 minutos.
+      expect(sla.minutosRestantes).toBe(180);
+      expect(sla.enRiesgo).toBe(false);
+    });
+
+    it('un plazo manual nulo se trata como ausente', () => {
+      const sla = CalculadorSla.calcular(
+        ticket({
+          vencimientoRespuestaManual: null,
+          vencimientoResolucionManual: null,
+        }),
+        politica,
+        ahora,
+      );
+
+      expect(sla.vencimientoResolucion.toISOString()).toBe('2026-08-04T18:00:00.000Z');
+      expect(sla.plazoManual).toBe(false);
+    });
   });
 
   describe('incumplimiento de la primera respuesta', () => {

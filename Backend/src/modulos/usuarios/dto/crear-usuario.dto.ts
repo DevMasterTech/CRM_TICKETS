@@ -35,13 +35,13 @@ export class CrearUsuarioDto {
   @MinLength(3, { message: 'El usuario debe tener al menos 3 caracteres.' })
   @MaxLength(60, { message: 'El usuario no puede exceder 60 caracteres.' })
   @Matches(/^[A-Za-z0-9._-]+$/, {
-    message: 'El usuario solo admite letras, numeros, puntos, guiones y guion bajo.',
+    message: 'El usuario solo admite letras, números, puntos, guiones y guion bajo.',
   })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   nombreUsuario: string;
 
   @ApiProperty({ example: 'maria.lopez@empresa.com' })
-  @IsEmail({}, { message: 'El correo no tiene un formato valido.' })
+  @IsEmail({}, { message: 'El correo no tiene un formato válido.' })
   @MaxLength(180)
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
@@ -52,19 +52,19 @@ export class CrearUsuarioDto {
     example: 'Clave.Segura2026',
     minLength: 10,
     description:
-      'Minimo 10 caracteres, con al menos una minuscula, una mayuscula y un digito.',
+      'Mínimo 10 caracteres, con al menos una minúscula, una mayúscula y un digito.',
   })
   @IsString()
-  @MinLength(10, { message: 'La contrasena debe tener al menos 10 caracteres.' })
+  @MinLength(10, { message: 'La contraseña debe tener al menos 10 caracteres.' })
   // bcrypt trunca en 72 bytes: aceptar mas daria una falsa sensacion de fuerza.
-  @MaxLength(72, { message: 'La contrasena no puede exceder 72 caracteres.' })
+  @MaxLength(72, { message: 'La contraseña no puede exceder 72 caracteres.' })
   @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, {
     message:
-      'La contrasena debe incluir al menos una minuscula, una mayuscula y un digito.',
+      'La contraseña debe incluir al menos una minúscula, una mayúscula y un digito.',
   })
   clave: string;
 
   @ApiProperty({ enum: Rol, example: Rol.AGENTE })
-  @IsEnum(Rol, { message: 'El rol debe ser ADMINISTRADOR, SUPERVISOR o AGENTE.' })
+  @IsEnum(Rol, { message: 'El rol debe ser ADMINISTRADOR o AGENTE.' })
   rol: Rol;
 }

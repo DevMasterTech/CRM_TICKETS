@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CanalOrigen, PrioridadTicket } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
+  IsDateString,
   IsEnum,
   IsOptional,
   IsString,
@@ -20,13 +21,13 @@ export class CrearTicketDto {
 
   @ApiProperty({ description: 'Detalle del problema o solicitud.' })
   @IsString()
-  @MinLength(10, { message: 'La descripcion debe tener al menos 10 caracteres.' })
+  @MinLength(10, { message: 'La descripción debe tener al menos 10 caracteres.' })
   @MaxLength(10_000)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   descripcion: string;
 
   @ApiProperty({ description: 'Cliente que reporta.' })
-  @IsUUID('4', { message: 'El cliente debe ser un UUID valido.' })
+  @IsUUID('4', { message: 'El cliente debe ser un UUID válido.' })
   clienteId: string;
 
   @ApiPropertyOptional({ description: 'Persona de contacto dentro del cliente.' })
@@ -50,10 +51,10 @@ export class CrearTicketDto {
 
   @ApiPropertyOptional({
     description:
-      'Categoria tomada del catalogo (GET /catalogos/categorias), no texto libre.',
+      'Categoría tomada del catálogo (GET /catálogos/categorias), no texto libre.',
   })
   @IsOptional()
-  @IsUUID('4', { message: 'La categoria debe ser un UUID valido del catalogo.' })
+  @IsUUID('4', { message: 'La categoría debe ser un UUID válido del catálogo.' })
   categoriaId?: string | null;
 
   @ApiPropertyOptional({
@@ -62,4 +63,30 @@ export class CrearTicketDto {
   @IsOptional()
   @IsUUID('4')
   agenteAsignadoId?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-08-06T17:00:00.000Z',
+    description:
+      'Plazo de primera respuesta fijado a mano. Si se omite, se usa el de la ' +
+      'politica de SLA vigente para la prioridad elegida.',
+  })
+  @IsOptional()
+  @IsDateString(
+    {},
+    { message: 'El plazo de respuesta debe ser una fecha y hora validas.' },
+  )
+  vencimientoRespuesta?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-08-12T17:00:00.000Z',
+    description:
+      'Plazo de resolucion fijado a mano. Si se omite, se usa el de la politica ' +
+      'de SLA vigente para la prioridad elegida.',
+  })
+  @IsOptional()
+  @IsDateString(
+    {},
+    { message: 'El plazo de resolucion debe ser una fecha y hora validas.' },
+  )
+  vencimientoResolucion?: string | null;
 }

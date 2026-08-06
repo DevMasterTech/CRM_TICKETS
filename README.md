@@ -10,27 +10,71 @@ MVC en capas y principios **SOLID**.
 
 ## Puesta en marcha
 
-Requisitos: **solo Docker**. No hace falta Node instalado.
+Requisitos: **solo Docker Desktop**. No hace falta Node instalado.
 
-```bash
-# 1. Variables de entorno
-cp .env.example .env
+### Un solo comando (Windows)
 
-#    Genera un secreto JWT real y pégalo en .env (JWT_SECRETO):
-#    openssl rand -base64 48
-#    Si lo dejas vacío, docker compose se niega a arrancar.
-
-# 2. Levantar todo
-docker compose up -d --build
-
-# 3. Cargar cuentas y catalogos (deja la operacion en cero)
-docker compose exec backend npm run semilla
+```powershell
+.\levantar.ps1
 ```
 
-Abre **<http://localhost:8080>**
+Abre **<http://localhost:8080>** y entra con `ADM102` / `g102hjk`.
 
-Eso es todo: nginx sirve la interfaz y hace de proxy hacia la API, y la API aplica
-sus migraciones al arrancar.
+El script se encarga de todo lo que antes había que recordar:
+
+1. Comprueba que Docker esté instalado **y corriendo** (no solo instalado: si el
+   motor está apagado avisa en lugar de fallar con un error críptico).
+2. Crea el `.env` a partir de `.env.example` la primera vez y le genera un
+   **secreto JWT aleatorio real**. Dejar el de ejemplo sería tanto como no tener
+   secreto: cualquiera que lea el repositorio podría firmar tokens válidos.
+3. Construye y levanta los tres servicios.
+4. Espera a que la aplicación **responda de verdad**, no solo a que los
+   contenedores arranquen, y recién entonces imprime la dirección y las cuentas.
+
+Otras opciones:
+
+```powershell
+.\levantar.ps1 -Reconstruir   # rehace las imágenes sin cache
+.\levantar.ps1 -Detener       # detiene todo, los datos se conservan
+.\levantar.ps1 -Borrar        # detiene y BORRA la base (pide confirmación)
+```
+
+### A mano (cualquier sistema)
+
+```bash
+cp .env.example .env
+# Genera un secreto real y pégalo en JWT_SECRETO:
+#   openssl rand -base64 48
+# Si lo dejas vacío, docker compose se niega a arrancar.
+
+docker compose up -d --build
+```
+
+No hace falta un tercer paso: la API **aplica sus migraciones y siembra las
+cuentas al arrancar**.
+
+### Por qué la semilla corre al arrancar
+
+Antes había que ejecutar `npm run semilla` a mano después de levantar. Se
+olvidaba, y el resultado era una base con el esquema perfecto y **ninguna cuenta
+con la que entrar** — que se veía como "el login no funciona".
+
+Ahora el contenedor hace tres cosas en orden antes de servir peticiones:
+
+```sh
+npx prisma migrate deploy                              # 1. esquema
+node dist-scripts/prisma/semilla.js --solo-si-vacio     # 2. cuentas y catálogos
+node dist/main.js                                      # 3. la API
+```
+
+El `--solo-si-vacio` es lo que hace que esto sea seguro. La semilla usa `upsert`,
+que reescribe nombre, correo y rol de las tres cuentas base; sin esa guarda,
+**reiniciar el contenedor desharía** cualquier cambio hecho después desde la
+aplicación. Con ella, si ya hay cuentas no toca nada y lo dice en el registro.
+
+Los scripts de mantenimiento se compilan a JavaScript en la imagen
+(`dist-scripts/`) porque `ts-node` es dependencia de desarrollo y no llega a
+producción.
 
 ### Credenciales
 
@@ -64,9 +108,52 @@ npm run semilla:demo   # además, clientes, contactos y tickets de ejemplo
 npm run limpiar        # vacía la operación conservando cuentas y catálogos
 ```
 
-Con `semilla:demo` se agregan también las cuentas `LMENDOZA` (supervisor),
-`CRUIZ` y `ATORRES` (agentes), con clave `Demo.Temporal2026`, para que los
+Con `semilla:demo` se agregan también las cuentas `LMENDOZA` (administrador),
+`CRUIZ` y `ATORRES` (soporte), con clave `Demo.Temporal2026`, para que los
 reportes y las reasignaciones tengan con qué probarse.
+
+Dentro de Docker, los mismos scripts se ejecutan así:
+
+```bash
+docker compose exec backend node dist-scripts/prisma/semilla.js
+docker compose exec backend node dist-scripts/prisma/semilla.js --demo
+docker compose exec backend node dist-scripts/prisma/limpiar.js
+```
+
+## Mensajes de error: qué ve el usuario cuando algo falla
+
+Un panel interno se usa con la red de la oficina, y esa red se cae. La regla
+aquí es que **ningún fallo llegue a la pantalla sin traducir**: `fetch` lanza un
+`TypeError` seco cuando no alcanza el servidor, y mostrarlo tal cual pondría
+"Failed to fetch" delante de alguien que solo quería guardar un cliente.
+
+Todo pasa por un único punto (`Front/src/servicios/cliente-api.ts`), que
+distingue los casos porque **la acción del usuario es distinta en cada uno**:
+
+| Situación | Mensaje | Por qué se separa |
+|---|---|---|
+| Sin internet (`navigator.onLine` en false) | «Sin conexión a internet. Revisa tu red y vuelve a intentarlo.» | El problema es del lado del usuario: puede arreglarlo |
+| API apagada o reiniciándose (502/503/504) | «El servidor no está respondiendo. Puede estar reiniciándose; espera un momento.» | No hay nada que el usuario pueda hacer salvo esperar |
+| Sin respuesta en 20 s | «El servidor tardó demasiado en responder.» | Sin límite, el cargador giraría para siempre |
+| Error interno (5xx) | «El servidor tuvo un problema… avisa al administrador.» | Es un fallo del sistema, hay que reportarlo |
+| Validación (4xx) | El mensaje de la API, campo por campo | El usuario corrige el dato y sigue |
+
+`navigator.onLine` solo se usa para **descartar**, nunca para afirmar que hay
+red: en `false` el sistema operativo confirma que no hay conexión, pero en `true`
+no garantiza salida a internet. De ahí que los dos casos convivan.
+
+Cuando se pierde la red aparece además una **franja roja fija arriba** por
+encima de todo, incluidos los modales. Sin ella, la única señal serían pantallas
+fallando de una en una, y cada error parecería un problema distinto.
+
+**Cerrar sesión funciona igual sin servidor**: se avisa a la API para que revoque
+la sesión, pero si esa llamada falla el token local se borra de todas formas. El
+usuario pidió salir y debe salir; quedar encerrado dentro por un fallo de red
+sería peor que no revocar el token en el servidor.
+
+Los mensajes del backend viajan en español con acentos correctos; los
+identificadores del código y los campos de la API siguen sin tildes, que es lo
+que espera el contrato JSON.
 
 > **Aviso sobre las contraseñas.** Las tres contraseñas reales no cumplen la
 > política que aplica la API al **crear o cambiar** credenciales (mínimo 10
@@ -268,26 +355,41 @@ Decisiones detrás de este diseño:
 
 ## Roles y permisos
 
-Cuatro roles jerárquicos: **SUPERADMIN > ADMINISTRADOR > SUPERVISOR > AGENTE**.
-Cada uno hereda los permisos de los inferiores.
+Tres roles jerárquicos: **SUPERADMIN > ADMINISTRADOR > AGENTE**. Cada uno hereda
+los permisos de los inferiores.
 
-| Capacidad | AGENTE | SUPERVISOR | ADMINISTRADOR | SUPERADMIN |
-|---|:--:|:--:|:--:|:--:|
-| Operar sus tickets asignados | ✓ | ✓ | ✓ | ✓ |
-| Ver **todos** los tickets | | ✓ | ✓ | ✓ |
-| Reasignar tickets a otras personas | | ✓ | ✓ | ✓ |
-| **Crear clientes** | ✓ | ✓ | ✓ | ✓ |
-| Editar clientes | | ✓ | ✓ | ✓ |
-| Reportes de rendimiento del equipo | | ✓ | ✓ | ✓ |
-| **Alertas de tickets estancados** | | | ✓ | ✓ |
-| Alta y baja de usuarios | | | ✓ | ✓ |
-| Dar de baja clientes | | | ✓ | ✓ |
-| Editar los catálogos | | | ✓ | ✓ |
-| **Ver y revocar sesiones** | | | | ✓ |
-| **Consultar la bitácora de auditoría** | | | | ✓ |
-| **Forzar transiciones de estado** | | | | ✓ |
-| **Editar un ticket ya cerrado** | | | | ✓ |
-| Disparar la vigilancia a mano | | | | ✓ |
+En la interfaz, AGENTE se muestra como **«Soporte»**, que es el nombre con el que
+se conoce el área dentro de la empresa. El valor interno del enum sigue siendo
+`AGENTE`: renombrarlo en la base obligaría a una migración por un cambio que es
+solo de etiqueta.
+
+| Capacidad | Soporte (AGENTE) | ADMINISTRADOR | SUPERADMIN |
+|---|:--:|:--:|:--:|
+| **Crear clientes y contactos** | ✓ | ✓ | ✓ |
+| **Crear tickets** | ✓ | ✓ | ✓ |
+| Operar sus tickets asignados | ✓ | ✓ | ✓ |
+| Ver **todos** los tickets | | ✓ | ✓ |
+| Reasignar tickets a otras personas | | ✓ | ✓ |
+| Editar y dar de baja clientes | | ✓ | ✓ |
+| Reportes de rendimiento del equipo | | ✓ | ✓ |
+| **Alertas de tickets estancados (correo)** | | ✓ | ✓ |
+| **Alta y baja de usuarios** | | ✓ | ✓ |
+| Editar los catálogos (ciudades y sucursales) | | ✓ | ✓ |
+| **Ver y revocar sesiones** | | | ✓ |
+| **Consultar la bitácora de auditoría** | | | ✓ |
+| **Forzar transiciones de estado** | | | ✓ |
+| **Editar un ticket ya cerrado** | | | ✓ |
+| Disparar la vigilancia a mano | | | ✓ |
+
+### Por qué se eliminó el cuarto rol
+
+Había un SUPERVISOR entre AGENTE y ADMINISTRADOR que **no marcaba ninguna
+frontera real**: en la práctica terminaba con el mismo acceso que el
+administrador, así que era un nivel más que mantener en los guardias, en las
+pruebas y en la cabeza de quien configura las cuentas, sin distinguir nada.
+
+Los tres que quedan sí responden a funciones distintas: **quien atiende**, **quien
+supervisa y recibe las alertas**, y **quien audita el sistema**.
 
 ### Por qué SUPERADMIN está separado de ADMINISTRADOR
 
@@ -697,7 +799,7 @@ pausarlo en horario laboral habría que extender `CalculadorSla` y la vista SQL.
 - **API cerrada por defecto**: `JwtAuthGuardia` es global y abrir una ruta exige el
   decorador `@Publico()`. Lo contrario —proteger endpoint por endpoint— deja agujeros al
   olvidar un decorador.
-- **RBAC jerárquico**: ADMINISTRADOR > SUPERVISOR > AGENTE. Los guardias resuelven el
+- **RBAC jerárquico**: SUPERADMIN > ADMINISTRADOR > AGENTE. Los guardias resuelven el
   acceso al endpoint; `PoliticaAccesoTicket` resuelve el acceso al registro concreto (un
   agente solo opera sus tickets y los libres).
 - **La interfaz no autoriza, solo acomoda.** Ocultar un menú es comodidad visual; quien
@@ -731,21 +833,21 @@ Documentación interactiva (Swagger) en `/api/v1/documentacion` cuando `ENTORNO=
 | GET | `/seguimiento/:codigo` | **Público** (consulta del cliente) |
 | GET | `/catalogos/ciudades`, `/catalogos/sucursales`, `/catalogos/categorias`, `/catalogos/politicas-sla` | Autenticado |
 | POST | `/catalogos/ciudades`, `/catalogos/sucursales`, `/catalogos/categorias` | ADMINISTRADOR |
-| POST · GET · PATCH · DELETE | `/usuarios` | ADMINISTRADOR (GET: SUPERVISOR+) |
+| POST · GET · PATCH · DELETE | `/usuarios` | ADMINISTRADOR+ |
 | PATCH | `/usuarios/mi-clave` | Autenticado |
 | GET | `/clientes`, `/clientes/:id` | Autenticado |
-| POST · PATCH | `/clientes` | SUPERVISOR+ |
+| POST | `/clientes` | Cualquier rol · PATCH: ADMINISTRADOR+ |
 | DELETE | `/clientes/:id` | ADMINISTRADOR |
 | POST · GET · PATCH | `/contactos` | Autenticado |
 | PATCH | `/contactos/:id/principal` | Autenticado |
-| DELETE | `/contactos/:id` | SUPERVISOR+ |
+| DELETE | `/contactos/:id` | ADMINISTRADOR+ |
 | POST · GET | `/tickets` | Autenticado |
 | GET | `/tickets/:id`, `/tickets/folio/:folio` | Autenticado |
 | PATCH | `/tickets/:id`, `/tickets/:id/estado`, `/tickets/:id/asignar` | Autenticado |
 | POST · GET | `/tickets/:id/comentarios` | Autenticado |
 | GET | `/tickets/:id/historial` | Autenticado |
 | GET | `/reportes/tablero`, `/reportes/resumen` | Autenticado (el agente ve solo lo suyo) |
-| GET | `/reportes/agentes`, `/reportes/clientes` | SUPERVISOR+ |
+| GET | `/reportes/agentes`, `/reportes/clientes` | ADMINISTRADOR+ |
 | POST | `/autenticacion/cerrar-sesion` | Autenticado (revoca el token) |
 | GET | `/notificaciones`, `/notificaciones/sin-leer` | Autenticado (solo las propias) |
 | PATCH | `/notificaciones/:id/leer`, `/notificaciones/leer-todas` | Autenticado |

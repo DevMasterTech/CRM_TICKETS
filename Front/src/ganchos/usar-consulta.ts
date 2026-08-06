@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ErrorApi } from '@/servicios/cliente-api';
+import { ErrorApi, aErrorApi } from '@/servicios/cliente-api';
 
 interface EstadoConsulta<T> {
   datos: T | null;
@@ -44,17 +44,7 @@ export function usarConsulta<T>(
       })
       .catch((fallo: unknown) => {
         if (cancelado) return;
-
-        const error =
-          fallo instanceof ErrorApi
-            ? fallo
-            : new ErrorApi(
-                'ERROR_RED',
-                'No se pudo conectar con el servidor.',
-                0,
-              );
-
-        setEstado({ datos: null, cargando: false, error });
+        setEstado({ datos: null, cargando: false, error: aErrorApi(fallo) });
       });
 
     return () => {

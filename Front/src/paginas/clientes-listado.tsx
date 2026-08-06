@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import {
   AvisoError,
   Cargando,
-  Modal,
   Paginacion,
   SinResultados,
 } from '@/componentes/comunes';
+import { FormularioCliente } from '@/componentes/formulario-cliente';
 import { usarConsulta } from '@/ganchos/usar-consulta';
-import { ErrorApi, api } from '@/servicios/cliente-api';
-import type { Ciudad, Cliente, Sucursal } from '@/tipos/api';
+import { api } from '@/servicios/cliente-api';
+import type { Cliente, Sucursal } from '@/tipos/api';
 
 export function PaginaClientesListado() {
   const [busqueda, setBusqueda] = useState('');
@@ -65,7 +65,7 @@ export function PaginaClientesListado() {
                 setBusqueda(evento.target.value);
                 setPagina(1);
               }}
-              placeholder="Razon social, identificacion, ciudad o sucursal"
+              placeholder="Razón social, identificación, ciudad o sucursal"
             />
           </div>
 
@@ -103,8 +103,8 @@ export function PaginaClientesListado() {
               <table className="tabla">
                 <thead>
                   <tr>
-                    <th>Razon social</th>
-                    <th>Identificacion</th>
+                    <th>Razón social</th>
+                    <th>Identificación</th>
                     <th>Ciudad</th>
                     <th>Sucursal</th>
                     <th>Ejecutivo</th>
@@ -146,7 +146,8 @@ export function PaginaClientesListado() {
       </div>
 
       {mostrarNuevo && (
-        <FormularioNuevoCliente
+        <FormularioCliente
+          cliente={null}
           alCerrar={() => setMostrarNuevo(false)}
           alGuardar={() => {
             setMostrarNuevo(false);
@@ -155,201 +156,5 @@ export function PaginaClientesListado() {
         />
       )}
     </div>
-  );
-}
-
-/** Alta de cliente. La ciudad se elige del catalogo, no se escribe. */
-function FormularioNuevoCliente({
-  alCerrar,
-  alGuardar,
-}: {
-  alCerrar: () => void;
-  alGuardar: () => void;
-}) {
-  const [razonSocial, setRazonSocial] = useState('');
-  const [identificacion, setIdentificacion] = useState('');
-  const [correo, setCorreo] = useState('');
-  const [telefono, setTelefono] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [ciudadId, setCiudadId] = useState('');
-  const [sucursalId, setSucursalId] = useState('');
-
-  const [error, setError] = useState<ErrorApi | null>(null);
-  const [enviando, setEnviando] = useState(false);
-
-  const ciudades = usarConsulta(() => api.obtener<Ciudad[]>('/catalogos/ciudades'), []);
-
-  /**
-   * Sucursales de la ciudad elegida, y todas si no se eligio ninguna.
-   *
-   * No se obliga a que la sucursal este en la ciudad del cliente: uno de Milagro
-   * puede atenderse desde Guayaquil. Filtrar por ciudad es solo una ayuda para
-   * encontrarla antes, no una restriccion.
-   */
-  const sucursales = usarConsulta(
-    () =>
-      api.obtener<Sucursal[]>('/catalogos/sucursales', {
-        ciudadId: ciudadId || undefined,
-      }),
-    [ciudadId],
-  );
-
-  async function manejarEnvio(evento: React.FormEvent) {
-    evento.preventDefault();
-    setError(null);
-    setEnviando(true);
-
-    try {
-      await api.crear<Cliente>('/clientes', {
-        razonSocial,
-        ...(identificacion && { identificacion }),
-        ...(correo && { correo }),
-        ...(telefono && { telefono }),
-        ...(direccion && { direccion }),
-        ...(ciudadId && { ciudadId }),
-        ...(sucursalId && { sucursalId }),
-      });
-
-      alGuardar();
-    } catch (fallo) {
-      setError(
-        fallo instanceof ErrorApi
-          ? fallo
-          : new ErrorApi('ERROR_RED', 'No se pudo crear el cliente.', 0),
-      );
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <Modal titulo="Nuevo cliente" alCerrar={alCerrar}>
-      <form onSubmit={manejarEnvio}>
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="cl-razon">Razon social *</label>
-          <input
-            id="cl-razon"
-            value={razonSocial}
-            onChange={(evento) => setRazonSocial(evento.target.value)}
-            minLength={2}
-            maxLength={200}
-            required
-            autoFocus
-          />
-        </div>
-
-        <div
-          className="rejilla"
-          style={{ gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}
-        >
-          <div>
-            <label htmlFor="cl-ident">Identificacion fiscal</label>
-            <input
-              id="cl-ident"
-              value={identificacion}
-              onChange={(evento) => setIdentificacion(evento.target.value)}
-              placeholder="RFC, NIT, CUIT..."
-              maxLength={30}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="cl-correo">Correo</label>
-            <input
-              id="cl-correo"
-              type="email"
-              value={correo}
-              onChange={(evento) => setCorreo(evento.target.value)}
-            />
-          </div>
-        </div>
-
-        <div
-          className="rejilla"
-          style={{ gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}
-        >
-          <div>
-            <label htmlFor="cl-ciudad">Ciudad</label>
-            <select
-              id="cl-ciudad"
-              value={ciudadId}
-              onChange={(evento) => {
-                setCiudadId(evento.target.value);
-                // Cambiar de ciudad reinicia la sucursal: la elegida podria no
-                // estar en la lista filtrada de la ciudad nueva.
-                setSucursalId('');
-              }}
-            >
-              <option value="">Selecciona una ciudad</option>
-              {(ciudades.datos ?? []).map((ciudad) => (
-                <option key={ciudad.id} value={ciudad.id}>
-                  {ciudad.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="cl-sucursal">Sucursal que lo atiende</label>
-            <select
-              id="cl-sucursal"
-              value={sucursalId}
-              onChange={(evento) => setSucursalId(evento.target.value)}
-            >
-              <option value="">Selecciona una sucursal</option>
-              {(sucursales.datos ?? []).map((sucursal) => (
-                <option key={sucursal.id} value={sucursal.id}>
-                  {sucursal.nombre}
-                  {/* Se indica la ciudad cuando no coincide con la del cliente,
-                      para que se vea que se atiende desde otra plaza. */}
-                  {ciudadId && sucursal.ciudadId !== ciudadId
-                    ? ` (${sucursal.ciudad.nombre})`
-                    : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div
-          className="rejilla"
-          style={{ gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}
-        >
-          <div>
-            <label htmlFor="cl-telefono">Telefono</label>
-            <input
-              id="cl-telefono"
-              value={telefono}
-              onChange={(evento) => setTelefono(evento.target.value)}
-              placeholder="+52 81 1234 5678"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="cl-direccion">Direccion</label>
-            <input
-              id="cl-direccion"
-              value={direccion}
-              onChange={(evento) => setDireccion(evento.target.value)}
-            />
-          </div>
-        </div>
-
-        {error && (
-          <div style={{ marginBottom: 14 }}>
-            <AvisoError mensaje={error.mensaje} detalles={error.detalles} />
-          </div>
-        )}
-
-        <div className="fila" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="boton-secundario" onClick={alCerrar}>
-            Cancelar
-          </button>
-          <button type="submit" className="boton-primario" disabled={enviando}>
-            {enviando ? 'Guardando...' : 'Crear cliente'}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }

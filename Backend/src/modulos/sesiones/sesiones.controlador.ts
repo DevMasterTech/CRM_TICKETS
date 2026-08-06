@@ -33,7 +33,7 @@ export class SesionesControlador {
 
   @Get()
   @ApiOperation({
-    summary: 'Lista las sesiones con su origen y ultima actividad.',
+    summary: 'Lista las sesiones con su origen y última actividad.',
   })
   listar(
     @Query() filtros: FiltrarSesionesDto,
@@ -43,11 +43,11 @@ export class SesionesControlador {
 
   @Delete(':id')
   @ApiOperation({
-    summary: 'Revoca una sesion: su token deja de servir en la peticion siguiente.',
+    summary: 'Revoca una sesión: su token deja de servir en la petición siguiente.',
   })
   @ApiResponse({
     status: 409,
-    description: 'No puedes revocar la sesion con la que estas trabajando.',
+    description: 'No puedes revocar la sesión con la que estas trabajando.',
   })
   revocar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
@@ -70,7 +70,7 @@ export class SesionesControlador {
 
   @Post('purgar')
   @ApiOperation({
-    summary: 'Elimina las sesiones vencidas hace mas de 30 dias.',
+    summary: 'Elimina las sesiones vencidas hace mas de 30 días.',
   })
   purgar(): Promise<{ eliminadas: number }> {
     return this.servicio.purgar();

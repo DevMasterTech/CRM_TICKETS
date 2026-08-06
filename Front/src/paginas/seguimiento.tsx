@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { EtiquetaEstado, EtiquetaPrioridad } from '@/componentes/comunes';
+import { EtiquetaEstado } from '@/componentes/comunes';
 import { TicketEstatico } from '@/componentes/ticket-estatico';
 import { usarConsulta } from '@/ganchos/usar-consulta';
 import { api } from '@/servicios/cliente-api';
@@ -39,7 +39,7 @@ export function PaginaSeguimiento() {
           </div>
           <h1 style={{ color: '#fff', fontSize: '1.375rem' }}>Consulta tu solicitud</h1>
           <p style={{ margin: '6px 0 0', color: '#94a3b8', fontSize: '0.875rem' }}>
-            Escribe el codigo que te entrego nuestro equipo de soporte.
+            Escribe el código que te entregó nuestro equipo de soporte.
           </p>
         </div>
 
@@ -53,36 +53,68 @@ export function PaginaSeguimiento() {
             marginTop: 22,
           }}
         >
-          ¿Eres parte del equipo? <Link to="/ingresar">Inicia sesion</Link>
+          ¿Eres parte del equipo? <Link to="/ingresar">Inicia sesión</Link>
         </p>
       </div>
     </div>
   );
 }
 
+/**
+ * Detecta si lo escrito es el folio interno (TCK-000004) y no el codigo.
+ *
+ * Es el error mas frecuente: el folio es lo primero que el equipo ve en su
+ * listado, asi que es lo que se dicta por error. Avisarlo antes de consultar
+ * evita un "no encontramos nada", que suena a que el ticket no existe.
+ *
+ * La comprobacion es puramente sintactica y ocurre en el navegador: no se
+ * consulta nada, asi que no revela si ese folio existe.
+ */
+function pareceFolio(entrada: string): boolean {
+  return /^TCK\d*$/i.test(entrada) || /^\d+$/.test(entrada);
+}
+
 /** Formulario de entrada del codigo. */
 function Formulario() {
   const navegar = useNavigate();
   const [valor, setValor] = useState('');
+  const [aviso, setAviso] = useState<string | null>(null);
 
   function consultar(evento: React.FormEvent) {
     evento.preventDefault();
 
+    // Se quitan espacios y guiones: el codigo se dicta agrupado (GEFG-B489)
+    // pero se almacena y se consulta sin separadores.
+    const limpio = valor.trim().toUpperCase().replace(/[\s-]/g, '');
+    if (!limpio) return;
+
+    if (pareceFolio(limpio)) {
+      setAviso(
+        'Ese es el número interno del ticket (el folio), no el código de consulta. ' +
+          'El código son 8 letras y números, como GEFG-B489. Pídelo al equipo de soporte.',
+      );
+      return;
+    }
+
+    setAviso(null);
+
     // El codigo va en la URL para que el cliente pueda guardarla en favoritos o
     // volver a ella sin escribirlo otra vez.
-    const limpio = valor.trim().toUpperCase().replace(/\s/g, '');
-    if (limpio) navegar(`/seguimiento/${encodeURIComponent(limpio)}`);
+    navegar(`/seguimiento/${encodeURIComponent(limpio)}`);
   }
 
   return (
     <div className="tarjeta tarjeta-cuerpo">
       <form onSubmit={consultar}>
-        <label htmlFor="codigo">Codigo de seguimiento</label>
+        <label htmlFor="codigo">Código de seguimiento</label>
         <input
           id="codigo"
           value={valor}
-          onChange={(evento) => setValor(evento.target.value)}
-          placeholder="Ejemplo: A7K2-M9XQ"
+          onChange={(evento) => {
+            setValor(evento.target.value);
+            setAviso(null);
+          }}
+          placeholder="Ejemplo: GEFG-B489"
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
@@ -94,8 +126,15 @@ function Formulario() {
         />
 
         <p className="texto-tenue" style={{ margin: '8px 0 14px' }}>
-          Son ocho caracteres. Puedes escribirlo con o sin guion.
+          Son 8 letras y números, con o sin guion. <strong>No</strong> es el
+          número TCK-000000 que aparece en el ticket.
         </p>
+
+        {aviso && (
+          <div className="aviso aviso-alerta" style={{ marginBottom: 14 }}>
+            {aviso}
+          </div>
+        )}
 
         <button type="submit" className="boton-primario" style={{ width: '100%' }}>
           Consultar
@@ -123,20 +162,32 @@ function Resultado({ codigo }: { codigo: string }) {
 
   if (consulta.error) {
     const esLimite = consulta.error.estado === 429;
+    // Se puede llegar aqui por URL directa, sin pasar por el formulario.
+    const escribioFolio = pareceFolio(codigo.toUpperCase().replace(/[\s-]/g, ''));
+
+    let mensaje: string;
+    if (esLimite) {
+      mensaje = 'Demasiadas consultas seguidas. Espera un minuto y vuelve a intentarlo.';
+    } else if (escribioFolio) {
+      mensaje =
+        'Ese es el número interno del ticket (el folio), no el código de consulta. ' +
+        'El código son 8 letras y números, como GEFG-B489. Pídelo al equipo de soporte.';
+    } else {
+      mensaje =
+        'No encontramos ninguna solicitud con ese código. Revisa que esté bien escrito.';
+    }
 
     return (
       <div className="tarjeta tarjeta-cuerpo">
-        <div className="aviso aviso-error">
-          {esLimite
-            ? 'Demasiadas consultas seguidas. Espera un minuto y vuelve a intentarlo.'
-            : 'No encontramos ninguna solicitud con ese codigo. Revisa que este bien escrito.'}
+        <div className={escribioFolio ? 'aviso aviso-alerta' : 'aviso aviso-error'}>
+          {mensaje}
         </div>
         <Link
           to="/seguimiento"
           className="boton-secundario"
           style={{ display: 'block', textAlign: 'center', marginTop: 14 }}
         >
-          Probar otro codigo
+          Probar otro código
         </Link>
       </div>
     );
@@ -156,10 +207,10 @@ function Resultado({ codigo }: { codigo: string }) {
             <span className="texto-mono texto-tenue">
               {formatearFolio(ticket.folio)} · {ticket.codigo}
             </span>
-            <span className="fila">
-              <EtiquetaEstado estado={ticket.estado} />
-              <EtiquetaPrioridad prioridad={ticket.prioridad} />
-            </span>
+            {/* Solo el estado. La prioridad es triaje interno y el backend ni
+                la envia: lo que al cliente le importa de ella es la fecha
+                comprometida, que se muestra mas abajo. */}
+            <EtiquetaEstado estado={ticket.estado} />
           </div>
 
           <h2 style={{ marginBottom: 8 }}>{ticket.asunto}</h2>
@@ -182,11 +233,11 @@ function Resultado({ codigo }: { codigo: string }) {
               etiqueta="Atiende"
               valor={ticket.atiendeAhora ?? 'Por asignar'}
             />
-            <Dato etiqueta="Categoria" valor={ticket.categoria ?? 'Sin clasificar'} />
+            <Dato etiqueta="Categoría" valor={ticket.categoria ?? 'Sin clasificar'} />
             <Dato etiqueta="Recibido por" valor={humanizar(ticket.canal)} />
             <Dato etiqueta="Fecha de ingreso" valor={formatearFechaHora(ticket.creadoEn)} />
             <Dato
-              etiqueta={cerrado ? 'Fecha de solucion' : 'Solucion estimada'}
+              etiqueta={cerrado ? 'Fecha de solución' : 'Solución estimada'}
               valor={formatearFechaHora(
                 cerrado ? (ticket.resueltoEn ?? ticket.cerradoEn) : ticket.solucionEstimada,
               )}
@@ -197,7 +248,7 @@ function Resultado({ codigo }: { codigo: string }) {
 
       {/* --- Avance --- */}
       <div className="tarjeta" style={{ marginBottom: 14 }}>
-        <div className="tarjeta-titulo">En que va tu solicitud</div>
+        <div className="tarjeta-titulo">En qué va tu solicitud</div>
         <div className="tarjeta-cuerpo">
           {ticket.avance.map((paso, indice) => {
             const esUltimo = indice === ticket.avance.length - 1;
@@ -261,7 +312,7 @@ function Resultado({ codigo }: { codigo: string }) {
 
         {ticket.comentarios.length === 0 ? (
           <div className="vacio">
-            Todavia no hay mensajes. Te escribiremos en cuanto tengamos novedades.
+            Todavía no hay mensajes. Te escribiremos en cuanto tengamos novedades.
           </div>
         ) : (
           <div className="tarjeta-cuerpo">
@@ -291,7 +342,7 @@ function Resultado({ codigo }: { codigo: string }) {
 
       <div style={{ textAlign: 'center', marginTop: 16 }}>
         <Link to="/seguimiento" className="boton-secundario" style={{ padding: '9px 18px' }}>
-          Consultar otro codigo
+          Consultar otro código
         </Link>
       </div>
     </div>

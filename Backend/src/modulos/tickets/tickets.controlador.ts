@@ -7,10 +7,16 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { ComentarioTicket, HistorialTicket, Ticket } from '@prisma/client';
+import {
+  ComentarioTicket,
+  HistorialTicket,
+  ItemFacturaTicket,
+  Ticket,
+} from '@prisma/client';
 import { ResultadoPaginado } from '../../comun/dto/resultado-paginado';
 import { UsuarioActual } from '../autenticacion/decoradores/usuario-actual.decorador';
 import { UsuarioAutenticado } from '../autenticacion/dominio/carga-jwt';
@@ -21,6 +27,7 @@ import { CambiarEstadoDto } from './dto/cambiar-estado.dto';
 import { CrearComentarioDto } from './dto/crear-comentario.dto';
 import { CrearTicketDto } from './dto/crear-ticket.dto';
 import { FiltrarTicketsDto } from './dto/filtrar-tickets.dto';
+import { VincularItemsFacturaDto } from './dto/vincular-items-factura.dto';
 import { TicketDetallado, TicketsServicio } from './tickets.servicio';
 
 /**
@@ -38,7 +45,7 @@ export class TicketsControlador {
 
   @Post()
   @ApiOperation({
-    summary: 'Registra un ticket y calcula sus plazos de SLA segun la prioridad.',
+    summary: 'Registra un ticket y calcula sus plazos de SLA según la prioridad.',
   })
   @ApiResponse({ status: 201, description: 'Ticket creado con folio asignado.' })
   @ApiResponse({ status: 404, description: 'El cliente o el contacto no existen.' })
@@ -52,7 +59,7 @@ export class TicketsControlador {
   @Get()
   @ApiOperation({
     summary:
-      'Lista tickets. Un agente solo ve los propios; supervisor y administrador ven todo.',
+      'Lista tickets. Soporte solo ve los propios; administrador y superadministrador ven todo.',
   })
   listar(
     @Query() filtros: FiltrarTicketsDto,
@@ -63,7 +70,7 @@ export class TicketsControlador {
 
   // Declarada antes de :id para que la ruta no se confunda con un UUID.
   @Get('folio/:folio')
-  @ApiOperation({ summary: 'Busca un ticket por su folio visible (numero).' })
+  @ApiOperation({ summary: 'Busca un ticket por su folio visible (número).' })
   obtenerPorFolio(
     @Param('folio', ParseIntPipe) folio: number,
     @UsuarioActual() solicitante: UsuarioAutenticado,
@@ -87,7 +94,7 @@ export class TicketsControlador {
   @Patch(':id')
   @ApiOperation({
     summary:
-      'Actualiza asunto, descripcion, categoria, contacto o prioridad (recalcula el SLA).',
+      'Actualiza asunto, descripción, categoría, contacto o prioridad (recalcula el SLA).',
   })
   @ApiResponse({ status: 409, description: 'El ticket esta en un estado no editable.' })
   actualizar(
@@ -100,9 +107,9 @@ export class TicketsControlador {
 
   @Patch(':id/estado')
   @ApiOperation({
-    summary: 'Cambia el estado del ticket validando la transicion permitida.',
+    summary: 'Cambia el estado del ticket validando la transición permitida.',
   })
-  @ApiResponse({ status: 409, description: 'La transicion de estado no es valida.' })
+  @ApiResponse({ status: 409, description: 'La transición de estado no es válida.' })
   cambiarEstado(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() datos: CambiarEstadoDto,
@@ -149,12 +156,50 @@ export class TicketsControlador {
 
   @Get(':id/historial')
   @ApiOperation({
-    summary: 'Bitacora de auditoria del ticket, de lo mas reciente a lo mas antiguo.',
+    summary: 'Bitacora de auditoría del ticket, de lo mas reciente a lo mas antiguo.',
   })
   listarHistorial(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @UsuarioActual() solicitante: UsuarioAutenticado,
   ): Promise<HistorialTicket[]> {
     return this.servicio.listarHistorial(id, solicitante);
+  }
+
+  // -------------------------------------------------------------------------
+  // Items de factura reportados
+  // -------------------------------------------------------------------------
+
+  @Get(':id/items-factura')
+  @ApiOperation({
+    summary: 'Items facturados sobre los que se reclama en este ticket.',
+  })
+  listarItemsFactura(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() solicitante: UsuarioAutenticado,
+  ): Promise<ItemFacturaTicket[]> {
+    return this.servicio.listarItemsFactura(id, solicitante);
+  }
+
+  @Put(':id/items-factura')
+  // PUT y no POST: la operacion reemplaza los items de esa factura en el ticket,
+  // no los acumula. Enviar la misma seleccion dos veces deja el mismo resultado.
+  @ApiOperation({
+    summary: 'Vincula al ticket los items de una factura que presentan el problema.',
+    description:
+      'Reemplaza los items ya vinculados de ESA factura. Los de otras facturas del ' +
+      'mismo ticket no se tocan.',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Se reclama por mas unidades de las facturadas, un item viene repetido, o el ' +
+      'ticket esta en un estado terminal.',
+  })
+  vincularItemsFactura(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() datos: VincularItemsFacturaDto,
+    @UsuarioActual() solicitante: UsuarioAutenticado,
+  ): Promise<ItemFacturaTicket[]> {
+    return this.servicio.vincularItemsFactura(id, datos, solicitante);
   }
 }

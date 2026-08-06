@@ -1,4 +1,4 @@
-import { AccionHistorial, CanalOrigen, EstadoTicket, PrioridadTicket } from '@prisma/client';
+import { AccionHistorial, CanalOrigen, EstadoTicket } from '@prisma/client';
 
 /**
  * Ticket tal como lo devuelve la consulta publica.
@@ -13,7 +13,7 @@ export interface TicketSeguimiento {
   asunto: string;
   descripcion: string;
   estado: EstadoTicket;
-  prioridad: PrioridadTicket;
+  // Sin prioridad a proposito: es triaje interno. Ver vista-publica.ts.
   canal: CanalOrigen;
   categoria: string | null;
   razonSocialCliente: string;

@@ -20,7 +20,7 @@ export class CrearSucursalDto {
   @ApiProperty({
     example: 'QUITO MATRIZ',
     description:
-      'Nombre de la sucursal. Debe ser unico en todo el pais: una ciudad puede ' +
+      'Nombre de la sucursal. Debe ser único en todo el pais: una ciudad puede ' +
       'tener varias (Quito tiene Matriz, Carapungo y Quito Sur).',
     maxLength: 120,
   })
@@ -31,7 +31,7 @@ export class CrearSucursalDto {
   nombre: string;
 
   @ApiProperty({ description: 'Ciudad en la que esta la sucursal.' })
-  @IsUUID('4', { message: 'La ciudad debe ser un UUID valido del catalogo.' })
+  @IsUUID('4', { message: 'La ciudad debe ser un UUID válido del catálogo.' })
   ciudadId: string;
 
   @ApiPropertyOptional({ maxLength: 300 })
@@ -46,7 +46,7 @@ export class CrearSucursalDto {
   @IsString()
   @MaxLength(30)
   @Matches(/^[+()\d\s-]+$/, {
-    message: 'El telefono solo admite numeros, espacios y los signos + ( ) -',
+    message: 'El teléfono solo admite números, espacios y los signos + ( ) -',
   })
   @Transform(aTextoONulo)
   telefono?: string | null;

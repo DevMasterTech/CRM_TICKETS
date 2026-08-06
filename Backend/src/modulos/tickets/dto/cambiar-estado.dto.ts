@@ -7,9 +7,9 @@ export class CambiarEstadoDto {
   @ApiProperty({
     enum: EstadoTicket,
     description:
-      'Estado destino. La transicion se valida contra la maquina de estados.',
+      'Estado destino. La transición se válida contra la maquina de estados.',
   })
-  @IsEnum(EstadoTicket, { message: 'El estado indicado no es valido.' })
+  @IsEnum(EstadoTicket, { message: 'El estado indicado no es válido.' })
   estado: EstadoTicket;
 
   @ApiPropertyOptional({
@@ -24,7 +24,7 @@ export class CambiarEstadoDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      'Salta la validacion de transiciones y las reglas del ciclo de vida. ' +
+      'Salta la validación de transiciones y las reglas del ciclo de vida. ' +
       'Exclusivo de SUPERADMIN; queda marcado como forzado en el historial.',
   })
   @IsOptional()

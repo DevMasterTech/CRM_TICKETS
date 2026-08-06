@@ -83,7 +83,7 @@ export class FiltroExcepcionesGlobal implements ExceptionFilter {
           ...base,
           codigo: 'ERROR_SOLICITUD',
           mensaje: Array.isArray(detalles)
-            ? 'La solicitud contiene datos invalidos.'
+            ? 'La solicitud contiene datos inválidos.'
             : excepcion.message,
           ...(Array.isArray(detalles) ? { detalles } : {}),
         },
@@ -128,7 +128,7 @@ export class FiltroExcepcionesGlobal implements ExceptionFilter {
       })(),
       P2003: 'Alguno de los registros referenciados no existe.',
       P2025: 'Alguno de los registros referenciados no existe.',
-      P2014: 'No se puede eliminar el registro porque tiene informacion asociada.',
+      P2014: 'No se puede eliminar el registro porque tiene información asociada.',
     };
 
     return {
@@ -137,7 +137,7 @@ export class FiltroExcepcionesGlobal implements ExceptionFilter {
         ...base,
         codigo: codigoPrisma(error),
         // Nunca se expone el SQL ni el detalle interno de Prisma.
-        mensaje: mensajes[error.code] ?? 'Ocurrio un error al acceder a la informacion.',
+        mensaje: mensajes[error.code] ?? 'Ocurrio un error al acceder a la información.',
       },
     };
   }

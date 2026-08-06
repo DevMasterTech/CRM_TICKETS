@@ -1,5 +1,21 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CategoriaTicket, Ciudad, PoliticaSla, Rol } from '@prisma/client';
 import { IsOptional, IsUUID } from 'class-validator';
 import { Roles } from '../autenticacion/decoradores/roles.decorador';
@@ -8,6 +24,7 @@ import {
   CiudadConSucursales,
   SucursalConCiudad,
 } from './dominio/catalogos.repositorio';
+import { ActualizarSucursalDto } from './dto/actualizar-sucursal.dto';
 import { CrearCategoriaDto } from './dto/crear-categoria.dto';
 import { CrearCiudadDto } from './dto/crear-ciudad.dto';
 import { CrearSucursalDto } from './dto/crear-sucursal.dto';
@@ -36,7 +53,7 @@ export class CatalogosControlador {
 
   @Get('ciudades')
   @ApiOperation({
-    summary: 'Lista las ciudades con el numero de sucursales de cada una.',
+    summary: 'Lista las ciudades con el número de sucursales de cada una.',
   })
   listarCiudades(): Promise<CiudadConSucursales[]> {
     return this.servicio.listarCiudades();
@@ -44,7 +61,7 @@ export class CatalogosControlador {
 
   @Post('ciudades')
   @Roles(Rol.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Agrega una ciudad al catalogo.' })
+  @ApiOperation({ summary: 'Agrega una ciudad al catálogo.' })
   crearCiudad(@Body() datos: CrearCiudadDto): Promise<Ciudad> {
     return this.servicio.crearCiudad(datos);
   }
@@ -62,9 +79,37 @@ export class CatalogosControlador {
 
   @Post('sucursales')
   @Roles(Rol.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Agrega una sucursal al catalogo.' })
+  @ApiOperation({ summary: 'Agrega una sucursal al catálogo.' })
   crearSucursal(@Body() datos: CrearSucursalDto): Promise<SucursalConCiudad> {
     return this.servicio.crearSucursal(datos);
+  }
+
+  @Patch('sucursales/:id')
+  @Roles(Rol.ADMINISTRADOR)
+  @ApiOperation({
+    summary: 'Actualiza una sucursal. Con activa = true vuelve a abrirla.',
+  })
+  @ApiResponse({ status: 409, description: 'Ya existe otra sucursal con ese nombre.' })
+  actualizarSucursal(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() datos: ActualizarSucursalDto,
+  ): Promise<SucursalConCiudad> {
+    return this.servicio.actualizarSucursal(id, datos);
+  }
+
+  @Delete('sucursales/:id')
+  @Roles(Rol.ADMINISTRADOR)
+  @ApiOperation({
+    summary: 'Cierra una sucursal (baja logica).',
+    description:
+      'No se borra: los clientes la referencian y el historico de a que sucursal ' +
+      'pertenecia cada uno debe sobrevivir. Se rechaza si tiene clientes asignados.',
+  })
+  @ApiResponse({ status: 409, description: 'La sucursal tiene clientes asignados.' })
+  desactivarSucursal(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ): Promise<SucursalConCiudad> {
+    return this.servicio.desactivarSucursal(id);
   }
 
   @Get('categorias')
@@ -75,14 +120,14 @@ export class CatalogosControlador {
 
   @Post('categorias')
   @Roles(Rol.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Agrega una categoria de ticket.' })
+  @ApiOperation({ summary: 'Agrega una categoría de ticket.' })
   crearCategoria(@Body() datos: CrearCategoriaDto): Promise<CategoriaTicket> {
     return this.servicio.crearCategoria(datos);
   }
 
   @Get('politicas-sla')
   @ApiOperation({
-    summary: 'Politicas de SLA vigentes, con los plazos por prioridad.',
+    summary: 'Políticas de SLA vigentes, con los plazos por prioridad.',
   })
   listarPoliticas(): Promise<PoliticaSla[]> {
     return this.servicio.listarPoliticasVigentes();

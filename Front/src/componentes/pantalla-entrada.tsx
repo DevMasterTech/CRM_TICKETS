@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimacionTicket } from '@/componentes/animacion-ticket';
 import type { Rol } from '@/tipos/api';
-import { humanizar } from '@/utilidades/formato';
+import { etiquetaRol } from '@/utilidades/formato';
 
 /**
  * Duracion de la animacion, en milisegundos.
@@ -112,7 +112,7 @@ export function PantallaEntrada({ nombreCompleto, rol, alTerminar }: Propiedades
               marginTop: 3,
             }}
           >
-            {humanizar(rol)}
+            {etiquetaRol(rol)}
           </div>
 
           {/* Barra de avance sincronizada con la animacion: comunica que el

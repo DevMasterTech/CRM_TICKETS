@@ -5,17 +5,17 @@ import { IsDate, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 /** Rango y filtros comunes a todos los reportes. */
 export class RangoReporteDto {
   @ApiPropertyOptional({
-    description: 'Fecha inicial (ISO 8601). Por defecto, hace 30 dias.',
+    description: 'Fecha inicial (ISO 8601). Por defecto, hace 30 días.',
   })
   @IsOptional()
   @Type(() => Date)
-  @IsDate({ message: 'La fecha "desde" no es valida.' })
+  @IsDate({ message: 'La fecha "desde" no es válida.' })
   desde?: Date;
 
   @ApiPropertyOptional({ description: 'Fecha final (ISO 8601). Por defecto, ahora.' })
   @IsOptional()
   @Type(() => Date)
-  @IsDate({ message: 'La fecha "hasta" no es valida.' })
+  @IsDate({ message: 'La fecha "hasta" no es válida.' })
   hasta?: Date;
 
   @ApiPropertyOptional({

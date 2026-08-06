@@ -22,7 +22,7 @@ interface ValorContexto {
   cerrarSesion: () => Promise<void>;
   /**
    * Comprueba el rol respetando la jerarquia
-   * SUPERADMIN > ADMINISTRADOR > SUPERVISOR > AGENTE.
+   * SUPERADMIN > ADMINISTRADOR > AGENTE.
    */
   tieneRol: (minimo: Rol) => boolean;
 }
@@ -32,9 +32,8 @@ const Contexto = createContext<ValorContexto | null>(null);
 /** Jerarquia de roles, espejo de la que aplica el backend. */
 const NIVEL: Record<Rol, number> = {
   AGENTE: 1,
-  SUPERVISOR: 2,
-  ADMINISTRADOR: 3,
-  SUPERADMIN: 4,
+  ADMINISTRADOR: 2,
+  SUPERADMIN: 3,
 };
 
 /**

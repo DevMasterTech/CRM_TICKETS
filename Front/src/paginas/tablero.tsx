@@ -28,9 +28,9 @@ import {
 
 /** Rangos predefinidos, en dias. */
 const RANGOS = [
-  { dias: 7, texto: '7 dias' },
-  { dias: 30, texto: '30 dias' },
-  { dias: 90, texto: '90 dias' },
+  { dias: 7, texto: '7 días' },
+  { dias: 30, texto: '30 días' },
+  { dias: 90, texto: '90 días' },
 ];
 
 /** Estilo comun de los tooltips, para que todas las graficas coincidan. */
@@ -130,7 +130,7 @@ export function PaginaTablero() {
           marginBottom: 16,
         }}
       >
-        <TarjetaIndicador titulo="Tickets del periodo" valor={resumen.totalTickets} />
+        <TarjetaIndicador titulo="Tickets del período" valor={resumen.totalTickets} />
         <TarjetaIndicador
           titulo="Activos"
           valor={resumen.activos}
@@ -155,7 +155,7 @@ export function PaginaTablero() {
           }
         />
         <TarjetaIndicador
-          titulo="Resolucion promedio"
+          titulo="Resolución promedio"
           valor={formatearHoras(resumen.horasPromedioResolucion)}
         />
         <TarjetaIndicador
@@ -279,10 +279,10 @@ export function PaginaTablero() {
 
         {/* --- Categorias: barras horizontales porque las etiquetas son largas --- */}
         <div className="tarjeta">
-          <div className="tarjeta-titulo">Tickets por categoria</div>
+          <div className="tarjeta-titulo">Tickets por categoría</div>
           <div className="tarjeta-cuerpo">
             {datosCategoria.length === 0 ? (
-              <div className="vacio">Sin datos en el periodo.</div>
+              <div className="vacio">Sin datos en el período.</div>
             ) : (
               <ResponsiveContainer width="100%" height={230}>
                 <BarChart
@@ -317,7 +317,7 @@ export function PaginaTablero() {
         <div className="tarjeta">
           <div className="tarjeta-titulo">Clientes con mas tickets</div>
           {topClientes.length === 0 ? (
-            <div className="vacio">Sin datos en el periodo.</div>
+            <div className="vacio">Sin datos en el período.</div>
           ) : (
             <div className="tabla-contenedor">
               <table className="tabla">

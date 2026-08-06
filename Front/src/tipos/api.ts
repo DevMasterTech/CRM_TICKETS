@@ -37,7 +37,7 @@ export interface RespuestaError {
 // Enumeraciones (deben coincidir con el esquema de la base)
 // ---------------------------------------------------------------------------
 
-export type Rol = 'SUPERADMIN' | 'ADMINISTRADOR' | 'SUPERVISOR' | 'AGENTE';
+export type Rol = 'SUPERADMIN' | 'ADMINISTRADOR' | 'AGENTE';
 
 export type EstadoTicket =
   | 'ABIERTO'
@@ -390,7 +390,9 @@ export interface ComentarioPublico {
  * Lo que devuelve la consulta publica.
  *
  * Es un subconjunto deliberado de `Ticket`: sin identificadores internos, sin la
- * ficha del cliente y sin el indicador de incumplimiento de SLA.
+ * ficha del cliente, sin el indicador de incumplimiento de SLA y **sin la
+ * prioridad**, que es una decision de triaje interno. Lo que el cliente
+ * necesita saber de ella -para cuando estara resuelto- lo da `solucionEstimada`.
  */
 export interface TicketPublico {
   folio: number;
@@ -398,7 +400,6 @@ export interface TicketPublico {
   asunto: string;
   descripcion: string;
   estado: EstadoTicket;
-  prioridad: PrioridadTicket;
   canal: CanalOrigen;
   categoria: string | null;
   cliente: string;
@@ -410,4 +411,84 @@ export interface TicketPublico {
   solucionEstimada: string;
   avance: PasoSeguimiento[];
   comentarios: ComentarioPublico[];
+}
+
+// ---------------------------------------------------------------------------
+// Facturas del ERP (solo lectura)
+//
+// El ERP no expone facturas sino lineas de venta: la cabecera la deriva el
+// backend agrupando por numero de documento. Estos tipos son lo que devuelve el
+// CRM, no el ERP.
+// ---------------------------------------------------------------------------
+
+/**
+ * Estado de la factura.
+ *
+ * `SIN_SALDO` es una INFERENCIA: significa que no aparece en la cartera de
+ * pendientes. Una factura anulada tampoco aparece, asi que se veria igual que
+ * una pagada. Por eso `estadoConfiable` es hoy siempre false.
+ */
+export type EstadoFactura = 'PENDIENTE' | 'SIN_SALDO' | 'DESCONOCIDO';
+
+export interface SucursalErp {
+  codigo: string;
+  nombre: string;
+  activa: boolean;
+}
+
+/** Una linea de la factura: un producto con su cantidad y precio. */
+export interface LineaFactura {
+  codigoProducto: string;
+  descripcion: string;
+  marca: string | null;
+  unidadMedida: string | null;
+  cantidad: number;
+  precioUnitario: number;
+  descuento: number;
+  subtotal: number;
+  impuesto: number;
+  total: number;
+  tipoPrecio: string | null;
+}
+
+export interface FacturaResumen {
+  numero: string;
+  numeroNormalizado: string;
+  fecha: string;
+  identificacionCliente: string;
+  nombreCliente: string | null;
+  codigoSucursal: string;
+  nombreSucursal: string | null;
+  nombreVendedor: string | null;
+  formaPago: string | null;
+  tipoVenta: string | null;
+  cantidadItems: number;
+  subtotal: number;
+  impuesto: number;
+  total: number;
+  saldo: number;
+  estado: EstadoFactura;
+  /** Si el estado se puede afirmar o solo se infiere. Hoy siempre false. */
+  estadoConfiable: boolean;
+}
+
+export interface FacturaDetalle extends FacturaResumen {
+  lineas: LineaFactura[];
+}
+
+/** Item facturado vinculado a un ticket. */
+export interface ItemFacturaTicket {
+  id: string;
+  ticketId: string;
+  numeroFactura: string;
+  numeroFacturaNormalizado: string;
+  fechaFactura: string;
+  codigoProducto: string;
+  descripcionProducto: string;
+  /** Prisma serializa Decimal como string para no perder precision. */
+  cantidad: string;
+  precioUnitario: string;
+  cantidadAfectada: string;
+  detalleProblema: string | null;
+  creadoEn: string;
 }

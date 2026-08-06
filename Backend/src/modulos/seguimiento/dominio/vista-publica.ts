@@ -1,4 +1,4 @@
-import { CanalOrigen, EstadoTicket, PrioridadTicket } from '@prisma/client';
+import { CanalOrigen, EstadoTicket } from '@prisma/client';
 
 /**
  * Lo que ve un cliente al consultar su ticket sin iniciar sesion.
@@ -15,6 +15,11 @@ import { CanalOrigen, EstadoTicket, PrioridadTicket } from '@prisma/client';
  *    interna y no le corresponde al canal publico.
  *  - Los cambios de datos del historial (ediciones de asunto, categoria...):
  *    solo se expone el avance del estado, que es lo que el cliente pregunta.
+ *  - LA PRIORIDAD. Es una decision de triaje interno: sirve para ordenar la cola
+ *    del equipo, no para informar a quien reporto. Mostrarla solo abre una
+ *    discusion sobre la clasificacion ("por que mi caso es baja"), y lo que el
+ *    cliente necesita saber -cuando estara resuelto- ya lo da
+ *    `solucionEstimada`, que es la consecuencia concreta de esa prioridad.
  */
 
 /** Un paso del avance del ticket. */
@@ -42,7 +47,6 @@ export interface TicketPublico {
   descripcion: string;
 
   estado: EstadoTicket;
-  prioridad: PrioridadTicket;
   canal: CanalOrigen;
   categoria: string | null;
 

@@ -59,7 +59,7 @@ export class NotificacionesControlador {
   }
 
   @Patch(':id/leer')
-  @ApiOperation({ summary: 'Marca una notificacion como leida.' })
+  @ApiOperation({ summary: 'Marca una notificación como leida.' })
   @ApiResponse({ status: 404, description: 'No existe o no es tuya.' })
   marcarLeida(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

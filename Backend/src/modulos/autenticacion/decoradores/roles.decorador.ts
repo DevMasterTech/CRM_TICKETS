@@ -6,7 +6,7 @@ export const CLAVE_ROLES = 'rolesPermitidos';
 /**
  * Declara que roles pueden ejecutar un endpoint.
  *
- * Uso: @Roles(Rol.ADMINISTRADOR, Rol.SUPERVISOR)
+ * Uso: @Roles(Rol.ADMINISTRADOR)
  * Sin el decorador, basta con estar autenticado.
  */
 export const Roles = (...roles: Rol[]) => SetMetadata(CLAVE_ROLES, roles);

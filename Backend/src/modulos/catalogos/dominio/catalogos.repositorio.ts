@@ -48,6 +48,13 @@ export interface CatalogosRepositorio {
   buscarSucursalPorId(id: string): Promise<SucursalConCiudad | null>;
   crearSucursal(datos: DatosSucursal): Promise<SucursalConCiudad>;
   existeSucursal(nombre: string): Promise<boolean>;
+  /** Cambia el nombre, la direccion, el telefono o el estado de una sucursal. */
+  actualizarSucursal(
+    id: string,
+    datos: Partial<DatosSucursal> & { activa?: boolean },
+  ): Promise<SucursalConCiudad>;
+  /** Cuantos clientes tiene asignada esta sucursal. */
+  contarClientesDeSucursal(id: string): Promise<number>;
 
   listarCategorias(soloActivas: boolean): Promise<CategoriaTicket[]>;
   buscarCategoriaPorId(id: string): Promise<CategoriaTicket | null>;

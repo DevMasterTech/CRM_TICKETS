@@ -272,6 +272,14 @@ button:disabled {
   color: var(--color-primario-oscuro);
 }
 
+/* El dato esta mal, pero es corregible: no es un fallo del sistema. Se
+   distingue del rojo a proposito, para no alarmar por un error de tecleo. */
+.aviso-alerta {
+  background: var(--color-alerta-fondo);
+  border-color: #f0d69b;
+  color: #8a5a00;
+}
+
 /* --- Utilidades --- */
 
 .fila {
@@ -316,4 +324,147 @@ button:disabled {
   border-top-color: var(--color-primario);
   border-radius: 50%;
   animation: girar 0.7s linear infinite;
+}
+
+/* ===========================================================================
+   DISPOSICION Y RESPUESTA A PANTALLAS PEQUEÑAS
+
+   Las clases de estructura viven aqui y no en estilos en linea, porque un
+   estilo en linea no se puede cambiar con una consulta de medios. Antes la
+   barra lateral tenia 232 px fijos y el contenido el mismo margen: en un
+   telefono de 375 px quedaban 143 px utiles, es decir, inservible.
+
+   En pantallas estrechas la barra pasa a ser un cajon que se desliza sobre el
+   contenido y se abre con el boton de menu.
+   =========================================================================== */
+
+.barra-lateral {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--ancho-barra-lateral);
+  background: #101a2b;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  z-index: 60;
+}
+
+.contenido-principal {
+  margin-left: var(--ancho-barra-lateral);
+  min-width: 0;
+}
+
+.cabecera {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px;
+  background: var(--color-superficie);
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.area-trabajo {
+  min-width: 0;
+  padding: 24px;
+}
+
+/* Boton de menu y capa oscura: solo existen en pantallas estrechas. */
+.boton-menu,
+.capa-menu {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  /* La barra se saca del flujo y se oculta a la izquierda hasta que se abre.
+     Se usa `transform` y no `left` para que la animacion no reorganice el
+     resto de la pagina en cada fotograma. */
+  .barra-lateral {
+    transform: translateX(-100%);
+    transition: transform 0.22s ease-out;
+    box-shadow: none;
+  }
+
+  .barra-lateral.abierta {
+    transform: translateX(0);
+    box-shadow: 0 0 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .contenido-principal {
+    margin-left: 0;
+  }
+
+  .boton-menu {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio-chico);
+    background: transparent;
+    color: var(--color-texto);
+    cursor: pointer;
+  }
+
+  .capa-menu {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(15, 23, 42, 0.5);
+  }
+
+  .cabecera,
+  .area-trabajo {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  /* Las rejillas de dos y tres columnas se apilan. El `!important` es
+     necesario a proposito: las paginas fijan las columnas en un estilo en
+     linea, que de otro modo gana siempre. */
+  .rejilla {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
+
+  .tarjeta-cuerpo {
+    padding: 14px;
+  }
+
+  h1 {
+    font-size: 1.25rem;
+  }
+
+  /* Con poco ancho, una tabla holgada obliga a desplazar mucho de lado.
+     `.tabla-contenedor` ya permite el desplazamiento; aqui solo se aprieta. */
+  .tabla th,
+  .tabla td {
+    padding: 9px 10px;
+    font-size: 0.8125rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .area-trabajo {
+    padding-top: 16px;
+  }
+
+  /* A este ancho, los botones de accion de una fila se apilan a lo ancho
+     completo en lugar de quedar apretados uno junto al otro. */
+  .fila-espaciada > .fila {
+    width: 100%;
+  }
+
+  .fila-espaciada > .fila > button,
+  .fila-espaciada > button {
+    flex: 1;
+  }
 }

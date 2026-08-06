@@ -5,7 +5,7 @@ import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 export class CrearCategoriaDto {
   @ApiProperty({ example: 'Redes', maxLength: 100 })
   @IsString()
-  @MinLength(2, { message: 'El nombre de la categoria debe tener al menos 2 caracteres.' })
+  @MinLength(2, { message: 'El nombre de la categoría debe tener al menos 2 caracteres.' })
   @MaxLength(100)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   nombre: string;

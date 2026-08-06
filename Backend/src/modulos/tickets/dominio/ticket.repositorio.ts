@@ -4,6 +4,7 @@ import {
   ComentarioTicket,
   EstadoTicket,
   HistorialTicket,
+  ItemFacturaTicket,
   PrioridadTicket,
   Prisma,
   Ticket,
@@ -23,6 +24,9 @@ export interface DatosCrearTicket {
   contactoId?: string | null;
   agenteAsignadoId?: string | null;
   categoriaId?: string | null;
+  /// Plazos fijados a mano. Nulos: se usan los de la politica.
+  vencimientoRespuestaManual?: Date | null;
+  vencimientoResolucionManual?: Date | null;
 }
 
 /**
@@ -131,6 +135,39 @@ export interface TicketRepositorio {
   ): Promise<ComentarioTicket[]>;
 
   listarHistorial(ticketId: string): Promise<HistorialTicket[]>;
+
+  // -------------------------------------------------------------------------
+  // Items de factura reportados
+  // -------------------------------------------------------------------------
+
+  /**
+   * Vincula items facturados al ticket y lo deja anotado en el historial, en una
+   * sola transaccion.
+   *
+   * Reemplaza los items del ticket para esa factura en lugar de acumularlos: es
+   * la operacion que hace la pantalla al guardar la seleccion, y si solo
+   * agregara, desmarcar un item en la interfaz no lo quitaria nunca.
+   */
+  reemplazarItemsFactura(datos: {
+    ticketId: string;
+    usuarioId: string;
+    numeroFactura: string;
+    numeroFacturaNormalizado: string;
+    fechaFactura: Date;
+    items: DatosItemFactura[];
+  }): Promise<ItemFacturaTicket[]>;
+
+  listarItemsFactura(ticketId: string): Promise<ItemFacturaTicket[]>;
+}
+
+/** Item facturado que presenta el problema. */
+export interface DatosItemFactura {
+  codigoProducto: string;
+  descripcionProducto: string;
+  cantidad: number;
+  precioUnitario: number;
+  cantidadAfectada: number;
+  detalleProblema?: string | null;
 }
 
 export const TICKET_REPOSITORIO = Symbol('TicketRepositorio');

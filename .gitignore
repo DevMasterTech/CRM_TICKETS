@@ -4,6 +4,10 @@ node_modules/
 # Compilados
 dist/
 build/
+# Semilla y limpieza compiladas a JavaScript para poder ejecutarlas sin ts-node
+# dentro de la imagen de Docker.
+dist-scripts/
+*.tsbuildinfo
 
 # Variables de entorno (contienen credenciales)
 .env

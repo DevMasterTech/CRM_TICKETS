@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { AvisoError, Modal } from '@/componentes/comunes';
+import {
+  BloqueFactura,
+  type ReclamoFactura,
+} from '@/componentes/selector-factura';
 import { usarConsulta } from '@/ganchos/usar-consulta';
-import { ErrorApi, api } from '@/servicios/cliente-api';
+import { ErrorApi, aErrorApi, api } from '@/servicios/cliente-api';
 import type {
   Categoria,
   Cliente,
@@ -15,7 +19,7 @@ const CANALES = ['CORREO', 'TELEFONO', 'PRESENCIAL', 'PORTAL_WEB', 'CHAT'] as co
 
 const TEXTO_CANAL: Record<string, string> = {
   CORREO: 'Correo',
-  TELEFONO: 'Telefono',
+  TELEFONO: 'Teléfono',
   PRESENCIAL: 'Presencial',
   PORTAL_WEB: 'Portal web',
   CHAT: 'Chat',
@@ -42,6 +46,16 @@ export function FormularioNuevoTicket({
   const [categoriaId, setCategoriaId] = useState('');
   const [prioridad, setPrioridad] = useState<PrioridadTicket>('MEDIA');
   const [canal, setCanal] = useState<string>('PORTAL_WEB');
+
+  /**
+   * Factura del ERP con los items marcados, si el ticket nace de un reclamo.
+   *
+   * Es opcional: no todo ticket viene de una factura (una consulta, una
+   * configuracion). Cuando se elige una, el cliente se fija a partir de ella y
+   * el selector se bloquea: abrir el reclamo sobre otra cuenta seria un error.
+   */
+  const [reclamo, setReclamo] = useState<ReclamoFactura | null>(null);
+  const [buscandoFactura, setBuscandoFactura] = useState(false);
 
   const [error, setError] = useState<ErrorApi | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -82,7 +96,7 @@ export function FormularioNuevoTicket({
     setEnviando(true);
 
     try {
-      await api.crear<Ticket>('/tickets', {
+      const ticket = await api.crear<Ticket>('/tickets', {
         asunto,
         descripcion,
         clienteId,
@@ -94,21 +108,106 @@ export function FormularioNuevoTicket({
         canal,
       });
 
+      // Los items se vinculan en una segunda peticion: el ticket es valido por
+      // si mismo y los items son un anexo. Si esto fallara, queda el ticket
+      // creado (y los items se pueden agregar despues desde la factura) en
+      // lugar de perderse el reporte completo.
+      if (reclamo && reclamo.items.length > 0) {
+        await api.modificar(`/tickets/${ticket.id}/items-factura`, {
+          numeroFactura: reclamo.factura.numero,
+          fechaFactura: reclamo.factura.fecha,
+          items: reclamo.items.map((item) => ({
+            codigoProducto: item.linea.codigoProducto,
+            descripcionProducto: item.linea.descripcion,
+            cantidad: item.linea.cantidad,
+            precioUnitario: item.linea.precioUnitario,
+            cantidadAfectada: item.cantidadAfectada,
+            detalleProblema: item.detalle || null,
+          })),
+        });
+      }
+
       alGuardar();
     } catch (fallo) {
-      setError(
-        fallo instanceof ErrorApi
-          ? fallo
-          : new ErrorApi('ERROR_RED', 'No se pudo crear el ticket.', 0),
-      );
+      setError(aErrorApi(fallo));
     } finally {
       setEnviando(false);
     }
   }
 
+  /**
+   * Aplica la factura elegida: fija el cliente y prellena asunto y descripcion.
+   *
+   * El cliente se resuelve por la identificacion, que es lo unico que relaciona
+   * al ERP con el CRM. Si no existe en el CRM se avisa y no se aplica nada: sin
+   * cliente no hay ticket posible.
+   */
+  async function aplicarFactura(datos: ReclamoFactura) {
+    setBuscandoFactura(true);
+    setError(null);
+
+    try {
+      const encontrados = await api.listar<Cliente>('/clientes', {
+        busqueda: datos.factura.identificacionCliente,
+        limite: 5,
+      });
+
+      const cliente = encontrados.datos.find(
+        (c) => c.identificacion === datos.factura.identificacionCliente,
+      );
+
+      if (!cliente) {
+        throw new ErrorApi(
+          'CLIENTE_NO_REGISTRADO',
+          `El cliente con identificación ${datos.factura.identificacionCliente} no está ` +
+            'registrado en el CRM. Créalo primero desde Clientes.',
+          0,
+        );
+      }
+
+      setReclamo(datos);
+      setClienteId(cliente.id);
+      // Cambiar de cliente invalida el contacto que hubiera elegido antes.
+      setContactoId('');
+
+      if (!asunto) setAsunto(`Reclamo factura ${datos.factura.numero}`);
+
+      if (!descripcion) {
+        setDescripcion(
+          datos.items
+            .map(
+              (item) =>
+                `${item.linea.codigoProducto} (${item.cantidadAfectada} de ` +
+                `${item.linea.cantidad}): ${item.detalle || 'sin detalle'}`,
+            )
+            .join('\n'),
+        );
+      }
+    } catch (fallo) {
+      setError(aErrorApi(fallo));
+    } finally {
+      setBuscandoFactura(false);
+    }
+  }
+
+  function quitarFactura() {
+    setReclamo(null);
+    setClienteId('');
+    setContactoId('');
+  }
+
   return (
-    <Modal titulo="Nuevo ticket" alCerrar={alCerrar} ancho={620}>
+    <Modal titulo="Nuevo ticket" alCerrar={alCerrar} ancho={680}>
       <form onSubmit={manejarEnvio}>
+        {/* La factura va primero: si el reclamo nace de una, elegirla resuelve
+            el cliente y prellena el resto. */}
+        <BloqueFactura
+          reclamo={reclamo}
+          aplicando={buscandoFactura}
+          alAplicar={aplicarFactura}
+          alQuitar={quitarFactura}
+        />
+
         <div style={{ marginBottom: 12 }}>
           <label htmlFor="n-asunto">Asunto *</label>
           <input
@@ -124,7 +223,7 @@ export function FormularioNuevoTicket({
         </div>
 
         <div style={{ marginBottom: 12 }}>
-          <label htmlFor="n-descripcion">Descripcion *</label>
+          <label htmlFor="n-descripcion">Descripción *</label>
           <textarea
             id="n-descripcion"
             value={descripcion}
@@ -149,6 +248,9 @@ export function FormularioNuevoTicket({
                 // Cambiar de cliente invalida el contacto elegido.
                 setContactoId('');
               }}
+              // Con una factura elegida el cliente lo fija ella: cambiarlo
+              // dejaria el reclamo apuntando a la cuenta equivocada.
+              disabled={reclamo !== null}
               required
             >
               <option value="">Selecciona un cliente</option>
@@ -158,6 +260,11 @@ export function FormularioNuevoTicket({
                 </option>
               ))}
             </select>
+            {reclamo && (
+              <p className="texto-tenue" style={{ margin: '6px 0 0' }}>
+                Lo determina la factura.
+              </p>
+            )}
           </div>
 
           <div>
@@ -186,13 +293,13 @@ export function FormularioNuevoTicket({
           style={{ gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}
         >
           <div>
-            <label htmlFor="n-categoria">Categoria</label>
+            <label htmlFor="n-categoria">Categoría</label>
             <select
               id="n-categoria"
               value={categoriaId}
               onChange={(evento) => setCategoriaId(evento.target.value)}
             >
-              <option value="">Sin categoria</option>
+              <option value="">Sin categoría</option>
               {(categorias.datos ?? []).map((categoria) => (
                 <option key={categoria.id} value={categoria.id}>
                   {categoria.nombre}
@@ -235,7 +342,7 @@ export function FormularioNuevoTicket({
         </div>
 
         <div className="aviso aviso-info" style={{ marginBottom: 14 }}>
-          Los plazos de SLA se calculan automaticamente segun la prioridad elegida.
+          Los plazos de SLA se calculan automáticamente según la prioridad elegida.
         </div>
 
         {error && (

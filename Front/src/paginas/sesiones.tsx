@@ -7,9 +7,9 @@ import {
 } from '@/componentes/comunes';
 import { useAutenticacion } from '@/contexto/contexto-autenticacion';
 import { usarConsulta } from '@/ganchos/usar-consulta';
-import { ErrorApi, api } from '@/servicios/cliente-api';
+import { ErrorApi, aErrorApi, api } from '@/servicios/cliente-api';
 import type { Sesion } from '@/tipos/api';
-import { formatearFechaHora, humanizar } from '@/utilidades/formato';
+import { etiquetaRol, formatearFechaHora } from '@/utilidades/formato';
 
 /** Resume el agente de usuario en algo legible. */
 function navegadorLegible(agente: string | null): string {
@@ -86,11 +86,7 @@ export function PaginaSesiones() {
       await api.eliminar(`/sesiones/${sesion.id}`);
       consulta.recargar();
     } catch (fallo) {
-      setError(
-        fallo instanceof ErrorApi
-          ? fallo
-          : new ErrorApi('ERROR_RED', 'No se pudo revocar la sesion.', 0),
-      );
+      setError(aErrorApi(fallo));
     } finally {
       setProcesando(null);
     }
@@ -104,11 +100,7 @@ export function PaginaSesiones() {
       await api.eliminar(`/sesiones/usuario/${sesion.usuarioId}`);
       consulta.recargar();
     } catch (fallo) {
-      setError(
-        fallo instanceof ErrorApi
-          ? fallo
-          : new ErrorApi('ERROR_RED', 'No se pudieron revocar las sesiones.', 0),
-      );
+      setError(aErrorApi(fallo));
     } finally {
       setProcesando(null);
     }
@@ -189,14 +181,14 @@ export function PaginaSesiones() {
                               className="etiqueta etiqueta-info"
                               style={{ marginLeft: 7 }}
                             >
-                              Esta sesion
+                              Esta sesión
                             </span>
                           )}
                           <div className="texto-tenue">{sesion.usuario.correo}</div>
                         </td>
                         <td>
                           <span className="etiqueta etiqueta-neutro">
-                            {humanizar(sesion.usuario.rol)}
+                            {etiquetaRol(sesion.usuario.rol)}
                           </span>
                         </td>
                         <td className="texto-suave">
@@ -240,7 +232,7 @@ export function PaginaSesiones() {
                             </>
                           ) : (
                             <span className="texto-tenue">
-                              {esPropia ? 'Usa cerrar sesion' : '—'}
+                              {esPropia ? 'Usa cerrar sesión' : '—'}
                             </span>
                           )}
                         </td>

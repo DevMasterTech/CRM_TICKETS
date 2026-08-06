@@ -19,10 +19,9 @@ export class RolesGuardia implements CanActivate {
    */
   private static readonly NIVEL: Record<Rol, number> = {
     [Rol.AGENTE]: 1,
-    [Rol.SUPERVISOR]: 2,
-    [Rol.ADMINISTRADOR]: 3,
+    [Rol.ADMINISTRADOR]: 2,
     // Autoridad maxima: gobierna el sistema, no atiende tickets.
-    [Rol.SUPERADMIN]: 4,
+    [Rol.SUPERADMIN]: 3,
   };
 
   constructor(private readonly reflector: Reflector) {}
@@ -44,7 +43,7 @@ export class RolesGuardia implements CanActivate {
     const usuario = peticion.usuario;
 
     if (!usuario) {
-      throw new ErrorAccesoDenegado('Debes iniciar sesion para continuar.');
+      throw new ErrorAccesoDenegado('Debes iniciar sesión para continuar.');
     }
 
     const nivelUsuario = RolesGuardia.NIVEL[usuario.rol];
@@ -54,7 +53,7 @@ export class RolesGuardia implements CanActivate {
 
     if (nivelUsuario < nivelMinimo) {
       throw new ErrorAccesoDenegado(
-        'Tu rol no tiene permisos suficientes para esta operacion.',
+        'Tu rol no tiene permisos suficientes para esta operación.',
       );
     }
 

@@ -26,7 +26,7 @@ export class CrearContactoDto {
   nombreCompleto: string;
 
   @ApiProperty({ description: 'Cliente (empresa) al que pertenece el contacto.' })
-  @IsUUID('4', { message: 'El cliente debe ser un UUID valido.' })
+  @IsUUID('4', { message: 'El cliente debe ser un UUID válido.' })
   clienteId: string;
 
   @ApiPropertyOptional({ example: 'Gerente de Compras' })
@@ -38,7 +38,7 @@ export class CrearContactoDto {
 
   @ApiPropertyOptional({ example: 'juan.perez@distribuidora.com' })
   @IsOptional()
-  @IsEmail({}, { message: 'El correo no tiene un formato valido.' })
+  @IsEmail({}, { message: 'El correo no tiene un formato válido.' })
   @MaxLength(180)
   @Transform(({ value }) => {
     const limpio = aTextoONulo({ value });
@@ -46,13 +46,17 @@ export class CrearContactoDto {
   })
   correo?: string | null;
 
-  @ApiPropertyOptional({ example: '+52 81 9876 5432' })
+  @ApiPropertyOptional({
+    example: '0991234567',
+    description:
+      'Solo números. Suele arrancar con el teléfono del cliente y ajustarse a la ' +
+      'extensión o celular de la persona.',
+  })
   @IsOptional()
   @IsString()
-  @MaxLength(30)
-  @Matches(/^[+()\d\s-]+$/, {
-    message: 'El telefono solo admite numeros, espacios y los signos + ( ) -',
-  })
+  @MinLength(7, { message: 'El teléfono debe tener al menos 7 dígitos.' })
+  @MaxLength(15, { message: 'El teléfono admite máximo 15 dígitos.' })
+  @Matches(/^\d+$/, { message: 'El teléfono solo admite números.' })
   @Transform(aTextoONulo)
   telefono?: string | null;
 

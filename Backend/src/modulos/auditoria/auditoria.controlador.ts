@@ -43,7 +43,7 @@ export class AuditoriaControlador {
 
   @Get('resumen')
   @ApiOperation({
-    summary: 'Actividad agregada por entidad y por usuario en los ultimos 30 dias.',
+    summary: 'Actividad agregada por entidad y por usuario en los últimos 30 días.',
   })
   resumen(@Query() filtros: FiltrarAuditoriaDto) {
     const hasta = filtros.hasta ?? new Date();

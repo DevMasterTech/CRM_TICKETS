@@ -19,14 +19,11 @@ const ticket = (agenteAsignadoId: string | null, creadoPorId = 'otro-usuario') =
 
 describe('PoliticaAccesoTicket', () => {
   describe('visibilidad total', () => {
-    it('la tienen superadmin, administrador y supervisor', () => {
+    it('la tienen superadmin y administrador', () => {
       expect(PoliticaAccesoTicket.tieneVisibilidadTotal(usuario(Rol.SUPERADMIN))).toBe(
         true,
       );
       expect(PoliticaAccesoTicket.tieneVisibilidadTotal(usuario(Rol.ADMINISTRADOR))).toBe(
-        true,
-      );
-      expect(PoliticaAccesoTicket.tieneVisibilidadTotal(usuario(Rol.SUPERVISOR))).toBe(
         true,
       );
     });
@@ -43,7 +40,7 @@ describe('PoliticaAccesoTicket', () => {
       // Deliberadamente no se deduce de la jerarquia de niveles: un
       // administrador tiene visibilidad total pero no puede romper las reglas
       // del ciclo de vida.
-      for (const rol of [Rol.ADMINISTRADOR, Rol.SUPERVISOR, Rol.AGENTE]) {
+      for (const rol of [Rol.ADMINISTRADOR, Rol.AGENTE]) {
         expect(PoliticaAccesoTicket.puedeForzar(usuario(rol))).toBe(false);
       }
     });
@@ -60,9 +57,9 @@ describe('PoliticaAccesoTicket', () => {
   });
 
   describe('restriccion de listado', () => {
-    it('no restringe a los roles de supervision', () => {
+    it('no restringe al administrador', () => {
       expect(
-        PoliticaAccesoTicket.restriccionListado(usuario(Rol.SUPERVISOR)),
+        PoliticaAccesoTicket.restriccionListado(usuario(Rol.ADMINISTRADOR)),
       ).toBeUndefined();
     });
 
@@ -74,9 +71,9 @@ describe('PoliticaAccesoTicket', () => {
   });
 
   describe('lectura', () => {
-    it('el supervisor lee cualquier ticket', () => {
+    it('el administrador lee cualquier ticket', () => {
       expect(() =>
-        PoliticaAccesoTicket.validarLectura(usuario(Rol.SUPERVISOR), ticket('ajeno')),
+        PoliticaAccesoTicket.validarLectura(usuario(Rol.ADMINISTRADOR), ticket('ajeno')),
       ).not.toThrow();
     });
 
@@ -131,9 +128,9 @@ describe('PoliticaAccesoTicket', () => {
   });
 
   describe('reasignacion', () => {
-    it('el supervisor asigna a cualquiera', () => {
+    it('el administrador asigna a cualquiera', () => {
       expect(() =>
-        PoliticaAccesoTicket.validarReasignacion(usuario(Rol.SUPERVISOR), 'carlos'),
+        PoliticaAccesoTicket.validarReasignacion(usuario(Rol.ADMINISTRADOR), 'carlos'),
       ).not.toThrow();
     });
 

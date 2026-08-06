@@ -62,7 +62,7 @@ export class ErrorTransicionInvalida extends ErrorDominio {
 export class ErrorAccesoDenegado extends ErrorDominio {
   readonly codigo = 'ACCESO_DENEGADO';
 
-  constructor(mensaje = 'No cuentas con permisos para realizar esta accion.') {
+  constructor(mensaje = 'No cuentas con permisos para realizar esta acción.') {
     super(mensaje);
   }
 }
@@ -75,6 +75,6 @@ export class ErrorCredencialesInvalidas extends ErrorDominio {
     // Mensaje deliberadamente ambiguo: identico si la cuenta no existe y si la
     // contrasena es incorrecta, para no permitir averiguar que usuarios estan
     // registrados.
-    super('El usuario o la contrasena son incorrectos.');
+    super('El usuario o la contraseña son incorrectos.');
   }
 }

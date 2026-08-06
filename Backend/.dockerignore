@@ -3,7 +3,9 @@
 # que no sirven dentro de la imagen Alpine.
 node_modules
 dist
+dist-scripts
 coverage
+*.tsbuildinfo
 
 # Credenciales: jamas deben quedar dentro de una imagen.
 .env

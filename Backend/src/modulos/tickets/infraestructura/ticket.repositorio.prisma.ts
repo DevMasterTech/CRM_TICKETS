@@ -3,6 +3,7 @@ import {
   AccionHistorial,
   ComentarioTicket,
   HistorialTicket,
+  ItemFacturaTicket,
   Prisma,
   Ticket,
 } from '@prisma/client';
@@ -13,6 +14,7 @@ import {
   DatosActualizarTicket,
   DatosCrearTicket,
   DatosHistorial,
+  DatosItemFactura,
   FiltrosTicket,
   INTENTOS_CODIGO,
   TicketConRelaciones,
@@ -64,13 +66,13 @@ export class TicketRepositorioPrisma implements TicketRepositorio {
         if (!esCodigoRepetido || intento === INTENTOS_CODIGO) throw fallo;
 
         this.registro.warn(
-          `El codigo de seguimiento generado ya existia; reintento ${intento} de ${INTENTOS_CODIGO}.`,
+          `El código de seguimiento generado ya existia; reintento ${intento} de ${INTENTOS_CODIGO}.`,
         );
       }
     }
 
     // Inalcanzable: el bucle devuelve o lanza. Esta aqui para el compilador.
-    throw new Error('No se pudo asignar un codigo de seguimiento al ticket.');
+    throw new Error('No se pudo asignar un código de seguimiento al ticket.');
   }
 
   /** Crea el ticket y su entrada CREACION en el historial, atomicamente. */
@@ -202,6 +204,71 @@ export class TicketRepositorioPrisma implements TicketRepositorio {
       where: { ticketId },
       orderBy: { creadoEn: 'desc' },
       include: { usuario: { select: { id: true, nombreCompleto: true } } },
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Items de factura reportados
+  // -------------------------------------------------------------------------
+
+  async reemplazarItemsFactura(datos: {
+    ticketId: string;
+    usuarioId: string;
+    numeroFactura: string;
+    numeroFacturaNormalizado: string;
+    fechaFactura: Date;
+    items: DatosItemFactura[];
+  }): Promise<ItemFacturaTicket[]> {
+    // Todo en una transaccion: borrar los items anteriores y no llegar a
+    // insertar los nuevos dejaria el ticket sin la informacion que ya tenia.
+    return this.prisma.$transaction(async (tx) => {
+      // Se reemplaza SOLO lo de esta factura. Un ticket puede reclamar items de
+      // dos facturas distintas y guardar una no debe borrar la otra.
+      await tx.itemFacturaTicket.deleteMany({
+        where: {
+          ticketId: datos.ticketId,
+          numeroFacturaNormalizado: datos.numeroFacturaNormalizado,
+        },
+      });
+
+      const creados = await tx.itemFacturaTicket.createManyAndReturn({
+        data: datos.items.map((item) => ({
+          ticketId: datos.ticketId,
+          numeroFactura: datos.numeroFactura,
+          numeroFacturaNormalizado: datos.numeroFacturaNormalizado,
+          fechaFactura: datos.fechaFactura,
+          codigoProducto: item.codigoProducto,
+          descripcionProducto: item.descripcionProducto,
+          cantidad: item.cantidad,
+          precioUnitario: item.precioUnitario,
+          cantidadAfectada: item.cantidadAfectada,
+          detalleProblema: item.detalleProblema ?? null,
+        })),
+      });
+
+      // Queda en el historial: es un cambio en el contenido del ticket y debe
+      // poder auditarse igual que un cambio de estado.
+      await tx.historialTicket.create({
+        data: {
+          ticketId: datos.ticketId,
+          accion: AccionHistorial.ACTUALIZACION_DATOS,
+          usuarioId: datos.usuarioId,
+          campo: 'itemsFactura',
+          valorNuevo: `${creados.length} item(s)`,
+          descripcion:
+            `Se vincularon ${creados.length} item(s) de la factura ` +
+            `${datos.numeroFactura}.`,
+        },
+      });
+
+      return creados;
+    });
+  }
+
+  async listarItemsFactura(ticketId: string): Promise<ItemFacturaTicket[]> {
+    return this.prisma.itemFacturaTicket.findMany({
+      where: { ticketId },
+      orderBy: [{ numeroFactura: 'asc' }, { codigoProducto: 'asc' }],
     });
   }
 
