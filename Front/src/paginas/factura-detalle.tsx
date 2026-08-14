@@ -4,6 +4,7 @@ import { AvisoError, Cargando, Modal } from '@/componentes/comunes';
 import { usarConsulta } from '@/ganchos/usar-consulta';
 import { ErrorApi, aErrorApi, api } from '@/servicios/cliente-api';
 import type {
+  Categoria,
   Cliente,
   FacturaDetalle,
   LineaFactura,
@@ -326,10 +327,15 @@ function Dato({
 /**
  * Alta de ticket a partir de la factura.
  *
- * Son dos peticiones y no una: primero se crea el ticket y despues se le
- * vinculan los items. Se hace asi porque el ticket es valido por si mismo y los
- * items son un anexo: si fallara el segundo paso, queda un ticket sin los items
- * (recuperable desde la ficha de la factura) en lugar de perderse el reporte.
+ * Es UNA sola peticion: el ticket y los articulos van juntos. Antes eran dos
+ * (crear y luego vincular) con el argumento de que los items eran un anexo, pero
+ * dejo de ser cierto en cuanto hay categorias que EXIGEN factura: con dos
+ * peticiones, un fallo en la segunda deja un ticket que incumple su propia
+ * categoria. El backend las guarda en una transaccion.
+ *
+ * Entrando por aqui la factura ya esta elegida, asi que cualquier categoria es
+ * valida, incluidas las que la exigen. Es el camino natural para un
+ * mantenimiento: se parte de lo que se vendio.
  */
 function FormularioTicketDesdeFactura({
   factura,
@@ -366,9 +372,15 @@ function FormularioTicketDesdeFactura({
       .join('\n'),
   );
   const [prioridad, setPrioridad] = useState<PrioridadTicket>('MEDIA');
+  const [categoriaId, setCategoriaId] = useState('');
 
   const [error, setError] = useState<ErrorApi | null>(null);
   const [enviando, setEnviando] = useState(false);
+
+  const categorias = usarConsulta(
+    () => api.obtener<Categoria[]>('/catalogos/categorias'),
+    [],
+  );
 
   /**
    * Cliente del CRM que corresponde a la identificacion de la factura.
@@ -407,19 +419,21 @@ function FormularioTicketDesdeFactura({
         clienteId: coincidencia.id,
         prioridad,
         canal: 'TELEFONO',
-      });
+        ...(categoriaId && { categoriaId }),
 
-      await api.modificar(`/tickets/${ticket.id}/items-factura`, {
-        numeroFactura: factura.numero,
-        fechaFactura: factura.fecha,
-        items: items.map(({ linea, datos }) => ({
-          codigoProducto: linea.codigoProducto,
-          descripcionProducto: linea.descripcion,
-          cantidad: linea.cantidad,
-          precioUnitario: linea.precioUnitario,
-          cantidadAfectada: datos.cantidadAfectada,
-          detalleProblema: datos.detalle || null,
-        })),
+        // Los articulos viajan con el ticket, en la misma transaccion.
+        factura: {
+          numeroFactura: factura.numero,
+          fechaFactura: factura.fecha,
+          items: items.map(({ linea, datos }) => ({
+            codigoProducto: linea.codigoProducto,
+            descripcionProducto: linea.descripcion,
+            cantidad: linea.cantidad,
+            precioUnitario: linea.precioUnitario,
+            cantidadAfectada: datos.cantidadAfectada,
+            detalleProblema: datos.detalle || null,
+          })),
+        },
       });
 
       navegar(`/tickets/${ticket.id}`);
@@ -435,7 +449,7 @@ function FormularioTicketDesdeFactura({
       <form onSubmit={crear}>
         <div className="aviso aviso-info" style={{ marginBottom: 14 }}>
           Factura <strong className="texto-mono">{factura.numero}</strong> ·{' '}
-          {items.length} ítem{items.length === 1 ? '' : 's'} con problema.
+          {items.length} artículo{items.length === 1 ? '' : 's'} a intervenir.
         </div>
 
         {/* El cliente no se elige: viene de la factura. Mostrarlo evita abrir el
@@ -489,18 +503,44 @@ function FormularioTicketDesdeFactura({
           </p>
         </div>
 
-        <div style={{ marginBottom: 14 }}>
-          <label htmlFor="tf-prio">Prioridad</label>
-          <select
-            id="tf-prio"
-            value={prioridad}
-            onChange={(evento) => setPrioridad(evento.target.value as PrioridadTicket)}
-          >
-            <option value="BAJA">Baja</option>
-            <option value="MEDIA">Media</option>
-            <option value="ALTA">Alta</option>
-            <option value="CRITICA">Crítica</option>
-          </select>
+        <div
+          className="rejilla"
+          style={{ gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}
+        >
+          <div>
+            <label htmlFor="tf-cat">Tipo de trabajo</label>
+            <select
+              id="tf-cat"
+              value={categoriaId}
+              onChange={(evento) => setCategoriaId(evento.target.value)}
+            >
+              <option value="">Sin categoría</option>
+              {(categorias.datos ?? []).map((categoria) => (
+                <option key={categoria.id} value={categoria.id}>
+                  {categoria.nombre}
+                </option>
+              ))}
+            </select>
+            {/* Aqui no hace falta advertir de `exigeFactura`: la factura ya esta
+                elegida, asi que toda categoria es valida por definicion. */}
+            <p className="texto-tenue" style={{ margin: '6px 0 0' }}>
+              Mantenimiento, garantía, instalación...
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="tf-prio">Prioridad</label>
+            <select
+              id="tf-prio"
+              value={prioridad}
+              onChange={(evento) => setPrioridad(evento.target.value as PrioridadTicket)}
+            >
+              <option value="BAJA">Baja</option>
+              <option value="MEDIA">Media</option>
+              <option value="ALTA">Alta</option>
+              <option value="CRITICA">Crítica</option>
+            </select>
+          </div>
         </div>
 
         {error && (

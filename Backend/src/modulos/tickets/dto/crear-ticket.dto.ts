@@ -1,15 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CanalOrigen, PrioridadTicket } from '@prisma/client';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { VincularItemsFacturaDto } from './vincular-items-factura.dto';
 
 export class CrearTicketDto {
   @ApiProperty({ example: 'La impresora de facturacion no responde', maxLength: 200 })
@@ -89,4 +92,18 @@ export class CrearTicketDto {
     { message: 'El plazo de resolucion debe ser una fecha y hora validas.' },
   )
   vencimientoResolucion?: string | null;
+
+  @ApiPropertyOptional({
+    type: VincularItemsFacturaDto,
+    description:
+      'Factura del ERP y los artículos sobre los que se trabaja. Viaja en la ' +
+      'MISMA petición que el ticket, no en una segunda: si la categoría exige ' +
+      'factura, el ticket y sus ítems se guardan juntos o no se guarda ninguno. ' +
+      'Es obligatorio cuando la categoría elegida tiene `exigeFactura`.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => VincularItemsFacturaDto)
+  factura?: VincularItemsFacturaDto;
 }

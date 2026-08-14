@@ -16,6 +16,7 @@ import {
   CiudadConSucursales,
   SucursalConCiudad,
 } from './dominio/catalogos.repositorio';
+import { ActualizarCategoriaDto } from './dto/actualizar-categoria.dto';
 import { ActualizarSucursalDto } from './dto/actualizar-sucursal.dto';
 import { CrearCategoriaDto } from './dto/crear-categoria.dto';
 import { CrearCiudadDto } from './dto/crear-ciudad.dto';
@@ -183,8 +184,59 @@ export class CatalogosServicio {
     return categoria;
   }
 
-  crearCategoria(datos: CrearCategoriaDto): Promise<CategoriaTicket> {
+  async crearCategoria(datos: CrearCategoriaDto): Promise<CategoriaTicket> {
+    // Igual que en ciudades: la unicidad la garantiza el indice, pero se valida
+    // antes para responder un mensaje entendible.
+    if (await this.repositorio.existeCategoria(datos.nombre)) {
+      throw new ErrorRecursoDuplicado('una categoría', 'nombre', datos.nombre);
+    }
+
     return this.repositorio.crearCategoria(datos);
+  }
+
+  /**
+   * Actualiza una categoria.
+   *
+   * Encender `exigeFactura` se avisa si la categoria ya tiene tickets sin
+   * respaldo: no se bloquea, porque es una decision legitima de operacion, pero
+   * el historico queda con tickets que no cumplirian la regla nueva y quien la
+   * activa debe saberlo antes y no descubrirlo en un reporte.
+   */
+  async actualizarCategoria(
+    id: string,
+    datos: ActualizarCategoriaDto,
+  ): Promise<CategoriaTicket> {
+    // Sin exigir activa: para reactivar una categoria hay que poder leerla.
+    const categoria = await this.buscarCategoriaOFallar(id);
+
+    if (
+      datos.nombre &&
+      datos.nombre.toLowerCase() !== categoria.nombre.toLowerCase() &&
+      (await this.repositorio.existeCategoria(datos.nombre))
+    ) {
+      throw new ErrorRecursoDuplicado('una categoría', 'nombre', datos.nombre);
+    }
+
+    return this.repositorio.actualizarCategoria(id, datos);
+  }
+
+  /**
+   * Cuantos tickets de la categoria quedarian incumpliendo `exigeFactura`.
+   *
+   * Lo consulta la administracion antes de encender la exigencia. Devuelve cero
+   * si la categoria no la tiene activada, para no alarmar sin motivo.
+   */
+  contarTicketsSinFactura(categoriaId: string): Promise<number> {
+    return this.repositorio.contarTicketsSinFactura(categoriaId);
+  }
+
+  /** Lee la categoria sin exigir que este activa. */
+  private async buscarCategoriaOFallar(id: string): Promise<CategoriaTicket> {
+    const categoria = await this.repositorio.buscarCategoriaPorId(id);
+    if (!categoria) {
+      throw new ErrorRecursoNoEncontrado('la categoría', id);
+    }
+    return categoria;
   }
 
   // -------------------------------------------------------------------------

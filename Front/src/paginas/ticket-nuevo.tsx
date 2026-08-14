@@ -48,11 +48,13 @@ export function FormularioNuevoTicket({
   const [canal, setCanal] = useState<string>('PORTAL_WEB');
 
   /**
-   * Factura del ERP con los items marcados, si el ticket nace de un reclamo.
+   * Factura del ERP con los articulos marcados.
    *
-   * Es opcional: no todo ticket viene de una factura (una consulta, una
-   * configuracion). Cuando se elige una, el cliente se fija a partir de ella y
-   * el selector se bloquea: abrir el reclamo sobre otra cuenta seria un error.
+   * Si hace falta o no lo decide la CATEGORIA, no esta pantalla: mantenimiento,
+   * garantia e instalacion se hacen sobre algo vendido y la exigen; una consulta
+   * o una capacitacion no. Cuando se elige una factura el cliente se fija a
+   * partir de ella y el selector se bloquea: abrir el trabajo sobre otra cuenta
+   * seria un error.
    */
   const [reclamo, setReclamo] = useState<ReclamoFactura | null>(null);
   const [buscandoFactura, setBuscandoFactura] = useState(false);
@@ -90,13 +92,40 @@ export function FormularioNuevoTicket({
     [clienteId],
   );
 
+  const categoriaElegida = (categorias.datos ?? []).find(
+    (categoria) => categoria.id === categoriaId,
+  );
+
+  /**
+   * La categoria manda: es ella la que decide si este ticket puede existir sin
+   * una factura detras. Se lee del catalogo y no de una lista escrita aqui, para
+   * que cambiar la regla no exija desplegar el frontend.
+   */
+  const exigeFactura = categoriaElegida?.exigeFactura ?? false;
+
   async function manejarEnvio(evento: React.FormEvent) {
     evento.preventDefault();
     setError(null);
+
+    // Se comprueba aqui para no gastar un viaje al servidor, pero la regla la
+    // impone el backend igual: esta validacion es comodidad, no seguridad.
+    if (exigeFactura && !reclamo) {
+      setError(
+        new ErrorApi(
+          'FALTA_FACTURA',
+          `Los tickets de la categoría "${categoriaElegida?.nombre}" deben partir de ` +
+            'una factura. Asócia la factura y marca el artículo o los artículos ' +
+            'sobre los que se va a trabajar.',
+          0,
+        ),
+      );
+      return;
+    }
+
     setEnviando(true);
 
     try {
-      const ticket = await api.crear<Ticket>('/tickets', {
+      await api.crear<Ticket>('/tickets', {
         asunto,
         descripcion,
         clienteId,
@@ -106,26 +135,26 @@ export function FormularioNuevoTicket({
         ...(categoriaId && { categoriaId }),
         prioridad,
         canal,
-      });
 
-      // Los items se vinculan en una segunda peticion: el ticket es valido por
-      // si mismo y los items son un anexo. Si esto fallara, queda el ticket
-      // creado (y los items se pueden agregar despues desde la factura) en
-      // lugar de perderse el reporte completo.
-      if (reclamo && reclamo.items.length > 0) {
-        await api.modificar(`/tickets/${ticket.id}/items-factura`, {
-          numeroFactura: reclamo.factura.numero,
-          fechaFactura: reclamo.factura.fecha,
-          items: reclamo.items.map((item) => ({
-            codigoProducto: item.linea.codigoProducto,
-            descripcionProducto: item.linea.descripcion,
-            cantidad: item.linea.cantidad,
-            precioUnitario: item.linea.precioUnitario,
-            cantidadAfectada: item.cantidadAfectada,
-            detalleProblema: item.detalle || null,
-          })),
-        });
-      }
+        // La factura viaja en la MISMA peticion que el ticket. Antes se enviaba
+        // en una segunda llamada, y con categorias que la exigen eso ya no vale:
+        // si la segunda fallaba quedaba un ticket incumpliendo su propia regla.
+        // Ahora el backend guarda ticket y articulos en una transaccion.
+        ...(reclamo && {
+          factura: {
+            numeroFactura: reclamo.factura.numero,
+            fechaFactura: reclamo.factura.fecha,
+            items: reclamo.items.map((item) => ({
+              codigoProducto: item.linea.codigoProducto,
+              descripcionProducto: item.linea.descripcion,
+              cantidad: item.linea.cantidad,
+              precioUnitario: item.linea.precioUnitario,
+              cantidadAfectada: item.cantidadAfectada,
+              detalleProblema: item.detalle || null,
+            })),
+          },
+        }),
+      });
 
       alGuardar();
     } catch (fallo) {
@@ -199,10 +228,12 @@ export function FormularioNuevoTicket({
   return (
     <Modal titulo="Nuevo ticket" alCerrar={alCerrar} ancho={680}>
       <form onSubmit={manejarEnvio}>
-        {/* La factura va primero: si el reclamo nace de una, elegirla resuelve
+        {/* La factura va primero: si el trabajo nace de una, elegirla resuelve
             el cliente y prellena el resto. */}
         <BloqueFactura
           reclamo={reclamo}
+          obligatoria={exigeFactura}
+          nombreCategoria={categoriaElegida?.nombre ?? null}
           aplicando={buscandoFactura}
           alAplicar={aplicarFactura}
           alQuitar={quitarFactura}
@@ -303,6 +334,9 @@ export function FormularioNuevoTicket({
               {(categorias.datos ?? []).map((categoria) => (
                 <option key={categoria.id} value={categoria.id}>
                   {categoria.nombre}
+                  {/* La exigencia se anuncia en el propio desplegable: enterarse
+                      al pulsar "Crear ticket" obligaria a rehacer el trabajo. */}
+                  {categoria.exigeFactura ? ' (requiere factura)' : ''}
                 </option>
               ))}
             </select>
@@ -355,7 +389,13 @@ export function FormularioNuevoTicket({
           <button type="button" className="boton-secundario" onClick={alCerrar}>
             Cancelar
           </button>
-          <button type="submit" className="boton-primario" disabled={enviando}>
+          <button
+            type="submit"
+            className="boton-primario"
+            // Se deshabilita en lugar de dejar fallar el envio: el motivo esta a
+            // la vista en el bloque de factura, arriba.
+            disabled={enviando || (exigeFactura && !reclamo)}
+          >
             {enviando ? 'Guardando...' : 'Crear ticket'}
           </button>
         </div>

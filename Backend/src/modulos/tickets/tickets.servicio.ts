@@ -30,6 +30,7 @@ import { MaquinaEstadosTicket } from './dominio/maquina-estados-ticket';
 import { PoliticaAccesoTicket } from './dominio/politica-acceso-ticket';
 import {
   DatosActualizarTicket,
+  DatosFacturaTicket,
   DatosHistorial,
   TICKET_REPOSITORIO,
   TicketConRelaciones,
@@ -85,8 +86,23 @@ export class TicketsServicio {
       await this.validarContactoDelCliente(datos.contactoId, datos.clienteId);
     }
 
+    // La categoria decide si este ticket puede existir sin una factura detras.
+    // Se valida ANTES de tocar nada: es la regla que hace que un mantenimiento
+    // no se registre sin saber sobre que equipo se trabaja.
     if (datos.categoriaId) {
-      await this.catalogos.obtenerCategoriaOFallar(datos.categoriaId);
+      const categoria = await this.catalogos.obtenerCategoriaOFallar(datos.categoriaId);
+
+      if (categoria.exigeFactura && !datos.factura) {
+        throw new ErrorReglaNegocio(
+          `Los tickets de la categoría "${categoria.nombre}" deben partir de una ` +
+            'factura. Busca la factura del cliente y marca el artículo o los ' +
+            'artículos sobre los que se va a trabajar.',
+        );
+      }
+    }
+
+    if (datos.factura) {
+      this.validarItemsFactura(datos.factura);
     }
 
     if (datos.agenteAsignadoId) {
@@ -119,7 +135,20 @@ export class TicketsServicio {
       creadoPorId: autor.id,
       vencimientoRespuestaManual: plazos.respuesta,
       vencimientoResolucionManual: plazos.resolucion,
+      factura: datos.factura ? this.aDatosFactura(datos.factura) : null,
     });
+  }
+
+  /** Traduce la factura del DTO a lo que persiste el repositorio. */
+  private aDatosFactura(factura: VincularItemsFacturaDto): DatosFacturaTicket {
+    return {
+      numeroFactura: factura.numeroFactura,
+      numeroFacturaNormalizado: normalizarNumero(factura.numeroFactura),
+      // La fecha llega como 'AAAA-MM-DD' y la columna es DATE: se construye en
+      // UTC para que no se corra un dia segun la zona horaria del servidor.
+      fechaFactura: new Date(`${factura.fechaFactura}T00:00:00Z`),
+      items: factura.items,
+    };
   }
 
   /**
@@ -267,6 +296,17 @@ export class TicketsServicio {
       const nueva = datos.categoriaId
         ? await this.catalogos.obtenerCategoriaOFallar(datos.categoriaId)
         : null;
+
+      // Reclasificar no puede ser la puerta trasera de la regla: mover un ticket
+      // sin respaldo a una categoria que exige factura lo dejaria incumpliendola
+      // sin haber pasado nunca por la validacion del alta.
+      if (nueva?.exigeFactura && ticket._count.itemsFactura === 0) {
+        throw new ErrorReglaNegocio(
+          `La categoría "${nueva.nombre}" exige que el ticket parta de una factura, ` +
+            'y este no tiene ningún artículo vinculado. Vincula la factura y sus ' +
+            'artículos antes de reclasificarlo.',
+        );
+      }
 
       cambios.categoriaId = datos.categoriaId;
       historial.push(
@@ -570,9 +610,26 @@ export class TicketsServicio {
       );
     }
 
-    // Regla de negocio: no se puede reclamar por mas unidades de las que se
-    // facturaron. Sin esto, un error de tecleo produciria una garantia por 100
-    // equipos cuando se vendieron 2.
+    this.validarItemsFactura(datos);
+
+    return this.repositorio.reemplazarItemsFactura({
+      ticketId: id,
+      usuarioId: solicitante.id,
+      ...this.aDatosFactura(datos),
+    });
+  }
+
+  /**
+   * Reglas sobre los articulos seleccionados de una factura.
+   *
+   * Vive aparte porque se aplica en dos entradas: al crear el ticket (la factura
+   * viaja en el alta) y al cambiar la seleccion despues. Duplicarla dejaria una
+   * de las dos vias sin proteger.
+   */
+  private validarItemsFactura(datos: VincularItemsFacturaDto): void {
+    // No se puede intervenir mas unidades de las que se facturaron. Sin esto, un
+    // error de tecleo produciria una garantia por 100 equipos cuando se
+    // vendieron 2.
     for (const item of datos.items) {
       if (item.cantidadAfectada > item.cantidad) {
         throw new ErrorReglaNegocio(
@@ -594,17 +651,6 @@ export class TicketsServicio {
         `El item ${repetido} aparece dos veces. Indica la cantidad afectada en una sola linea.`,
       );
     }
-
-    return this.repositorio.reemplazarItemsFactura({
-      ticketId: id,
-      usuarioId: solicitante.id,
-      numeroFactura: datos.numeroFactura,
-      numeroFacturaNormalizado: normalizarNumero(datos.numeroFactura),
-      // La fecha llega como 'AAAA-MM-DD' y la columna es DATE: se construye en
-      // UTC para que no se corra un dia segun la zona horaria del servidor.
-      fechaFactura: new Date(`${datos.fechaFactura}T00:00:00Z`),
-      items: datos.items,
-    });
   }
 
   async listarItemsFactura(

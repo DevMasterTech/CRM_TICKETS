@@ -196,6 +196,17 @@ model CategoriaTicket {
   descripcion String? @db.VarChar(300)
   activa      Boolean @default(true)
 
+  /// Si un ticket de esta categoria OBLIGA a partir de una factura del ERP.
+  ///
+  /// La regla no es igual para todo el trabajo que entra: un mantenimiento o una
+  /// garantia se hacen sobre algo que se vendio, y sin la factura no se sabe que
+  /// equipo es ni si sigue cubierto. Una consulta o una capacitacion no nacen de
+  /// una venta y exigirles factura las volveria imposibles de registrar.
+  ///
+  /// Vive en la categoria y no en una constante del codigo porque es una decision
+  /// de operacion: que categorias exigen respaldo cambia sin desplegar.
+  exigeFactura Boolean @default(false) @map("exige_factura")
+
   creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 

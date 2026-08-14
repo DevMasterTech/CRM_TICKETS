@@ -27,6 +27,23 @@ export interface DatosCrearTicket {
   /// Plazos fijados a mano. Nulos: se usan los de la politica.
   vencimientoRespuestaManual?: Date | null;
   vencimientoResolucionManual?: Date | null;
+  /**
+   * Factura y articulos sobre los que se trabaja, si el ticket nace de una.
+   *
+   * Va en el alta y no en una llamada posterior porque hay categorias que
+   * EXIGEN factura: crear el ticket primero y vincular los items despues abre
+   * una ventana en la que existe un ticket que incumple su propia regla, y si la
+   * segunda llamada falla el incumplimiento se queda.
+   */
+  factura?: DatosFacturaTicket | null;
+}
+
+/** Factura del ERP con los articulos reportados, tal como se persisten. */
+export interface DatosFacturaTicket {
+  numeroFactura: string;
+  numeroFacturaNormalizado: string;
+  fechaFactura: Date;
+  items: DatosItemFactura[];
 }
 
 /**
@@ -96,7 +113,10 @@ export type TicketConRelaciones = Prisma.TicketGetPayload<{
     politicaSla: true;
     agenteAsignado: { select: { id: true; nombreCompleto: true } };
     creadoPor: { select: { id: true; nombreCompleto: true } };
-    _count: { select: { comentarios: true } };
+    /// `itemsFactura` sostiene la regla de las categorias que exigen factura: al
+    /// cambiar de categoria hay que saber si el ticket tiene respaldo, y el
+    /// recuento evita traer todas las filas para responder si hay alguna.
+    _count: { select: { comentarios: true; itemsFactura: true } };
   };
 }>;
 
@@ -108,7 +128,10 @@ export type TicketConRelaciones = Prisma.TicketGetPayload<{
  * guardan. Es la garantia ACID que sostiene la trazabilidad.
  */
 export interface TicketRepositorio {
-  /** Crea el ticket y su entrada CREACION en el historial, atomicamente. */
+  /**
+   * Crea el ticket, sus items de factura y su entrada CREACION en el historial,
+   * todo en una transaccion.
+   */
   crear(datos: DatosCrearTicket): Promise<Ticket>;
   buscarPorId(id: string): Promise<TicketConRelaciones | null>;
   buscarPorFolio(folio: number): Promise<TicketConRelaciones | null>;

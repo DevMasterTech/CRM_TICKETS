@@ -112,6 +112,36 @@ export class CatalogosRepositorioPrisma implements CatalogosRepositorio {
     return this.prisma.categoriaTicket.create({ data: datos });
   }
 
+  async existeCategoria(nombre: string): Promise<boolean> {
+    const encontrada = await this.prisma.categoriaTicket.findFirst({
+      where: { nombre: { equals: nombre.trim(), mode: 'insensitive' } },
+      select: { id: true },
+    });
+
+    return encontrada !== null;
+  }
+
+  async actualizarCategoria(
+    id: string,
+    datos: Partial<DatosCategoria> & { activa?: boolean },
+  ): Promise<CategoriaTicket> {
+    return this.prisma.categoriaTicket.update({ where: { id }, data: datos });
+  }
+
+  /**
+   * Tickets de la categoria que no tienen ni un item de factura vinculado.
+   *
+   * Se consulta antes de activar `exigeFactura`: si ya hay tickets abiertos sin
+   * respaldo, encenderla los deja incumpliendo una regla que nunca se les
+   * exigio. Es mejor avisar que dejar el historico en un estado imposible de
+   * alcanzar por la via normal.
+   */
+  async contarTicketsSinFactura(categoriaId: string): Promise<number> {
+    return this.prisma.ticket.count({
+      where: { categoriaId, itemsFactura: { none: {} } },
+    });
+  }
+
   // -------------------------------------------------------------------------
   // Politicas de SLA
   // -------------------------------------------------------------------------

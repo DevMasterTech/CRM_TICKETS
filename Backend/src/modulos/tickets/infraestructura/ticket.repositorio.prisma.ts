@@ -30,7 +30,7 @@ const RELACIONES = {
   politicaSla: true,
   agenteAsignado: { select: { id: true, nombreCompleto: true } },
   creadoPor: { select: { id: true, nombreCompleto: true } },
-  _count: { select: { comentarios: true } },
+  _count: { select: { comentarios: true, itemsFactura: true } },
 } as const;
 
 @Injectable()
@@ -75,22 +75,55 @@ export class TicketRepositorioPrisma implements TicketRepositorio {
     throw new Error('No se pudo asignar un código de seguimiento al ticket.');
   }
 
-  /** Crea el ticket y su entrada CREACION en el historial, atomicamente. */
+  /**
+   * Crea el ticket, sus items de factura y su entrada CREACION en el historial,
+   * atomicamente.
+   */
   private async crearConCodigo(
     datos: DatosCrearTicket,
     codigoSeguimiento: string,
   ): Promise<Ticket> {
-    // El ticket y su primera entrada de historial forman una sola unidad: si
-    // fallara el segundo insert, el ticket no debe existir.
+    // `factura` no es una columna del ticket: se extrae para no pasarsela a
+    // Prisma en el create, que rechazaria el campo desconocido.
+    const { factura, ...columnas } = datos;
+
+    // El ticket, sus items y su primera entrada de historial forman una sola
+    // unidad. Los items van aqui y no en una llamada posterior porque hay
+    // categorias que los EXIGEN: un ticket sin ellos no debe existir ni un
+    // instante, ni quedarse asi si la segunda llamada falla.
     return this.prisma.enTransaccion(async (tx) => {
-      const ticket = await tx.ticket.create({ data: { ...datos, codigoSeguimiento } });
+      const ticket = await tx.ticket.create({ data: { ...columnas, codigoSeguimiento } });
+
+      if (factura) {
+        await tx.itemFacturaTicket.createMany({
+          data: factura.items.map((item) => ({
+            ticketId: ticket.id,
+            numeroFactura: factura.numeroFactura,
+            numeroFacturaNormalizado: factura.numeroFacturaNormalizado,
+            fechaFactura: factura.fechaFactura,
+            codigoProducto: item.codigoProducto,
+            descripcionProducto: item.descripcionProducto,
+            cantidad: item.cantidad,
+            precioUnitario: item.precioUnitario,
+            cantidadAfectada: item.cantidadAfectada,
+            detalleProblema: item.detalleProblema ?? null,
+          })),
+        });
+      }
 
       await tx.historialTicket.create({
         data: {
           ticketId: ticket.id,
           accion: AccionHistorial.CREACION,
           usuarioId: datos.creadoPorId,
-          descripcion: `Ticket creado con prioridad ${datos.prioridad} por canal ${datos.canal}.`,
+          descripcion:
+            `Ticket creado con prioridad ${datos.prioridad} por canal ${datos.canal}.` +
+            // La factura se deja por escrito en el alta: es el respaldo del
+            // trabajo y quien audita no deberia tener que cruzar dos tablas.
+            (factura
+              ? ` Sobre la factura ${factura.numeroFactura}, ${factura.items.length} ` +
+                `artículo(s) a intervenir.`
+              : ''),
         },
       });
 

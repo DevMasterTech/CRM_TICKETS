@@ -119,6 +119,14 @@ export interface Categoria {
   nombre: string;
   descripcion: string | null;
   activa: boolean;
+  /**
+   * Si un ticket de esta categoria obliga a partir de una factura del ERP.
+   *
+   * Mantenimiento, garantia e instalacion se hacen SOBRE algo que se vendio: sin
+   * la factura no se sabe que equipo es ni si sigue cubierto. El formulario de
+   * alta lo usa para exigir la factura antes de guardar.
+   */
+  exigeFactura: boolean;
 }
 
 export interface PoliticaSla {

@@ -3,14 +3,14 @@ import { AvisoError } from '@/componentes/comunes';
 import { ErrorApi, aErrorApi, api } from '@/servicios/cliente-api';
 import type { FacturaDetalle, FacturaResumen, LineaFactura } from '@/tipos/api';
 
-/** Item de la factura marcado como afectado. */
+/** Articulo de la factura marcado para intervenir. */
 export interface ItemReclamado {
   linea: LineaFactura;
   cantidadAfectada: number;
   detalle: string;
 }
 
-/** Factura elegida con los items que presentan el problema. */
+/** Factura elegida con los articulos sobre los que se va a trabajar. */
 export interface ReclamoFactura {
   factura: FacturaDetalle;
   items: ItemReclamado[];
@@ -24,11 +24,23 @@ export interface ReclamoFactura {
  */
 export function BloqueFactura({
   reclamo,
+  obligatoria = false,
+  nombreCategoria = null,
   aplicando,
   alAplicar,
   alQuitar,
 }: {
   reclamo: ReclamoFactura | null;
+  /**
+   * La categoria elegida exige factura. Lo decide el catalogo, no esta pantalla.
+   *
+   * Cuando es cierto el buscador se abre solo y no se puede cerrar: si el ticket
+   * no puede existir sin factura, un bloque plegado con un boton "Asociar una
+   * factura" sugiere lo contrario.
+   */
+  obligatoria?: boolean;
+  /** Categoria que impone la exigencia, para poder nombrarla en el aviso. */
+  nombreCategoria?: string | null;
   /** El padre esta resolviendo el cliente contra el CRM. */
   aplicando: boolean;
   alAplicar: (datos: ReclamoFactura) => void;
@@ -46,8 +58,8 @@ export function BloqueFactura({
             <div style={{ fontSize: '0.8125rem', marginTop: 2 }}>
               {reclamo.factura.nombreCliente ?? reclamo.factura.identificacionCliente}
               {' · '}
-              {reclamo.items.length} ítem{reclamo.items.length === 1 ? '' : 's'} con
-              problema
+              {reclamo.items.length} artículo{reclamo.items.length === 1 ? '' : 's'} a
+              intervenir
             </div>
           </div>
           <button
@@ -76,7 +88,9 @@ export function BloqueFactura({
   }
 
   // --- Cerrado: solo el boton para abrirlo ---------------------------------
-  if (!abierto) {
+  // Con la factura obligatoria no hay estado cerrado: se pasa directo al
+  // buscador, porque no hay nada que decidir.
+  if (!abierto && !obligatoria) {
     return (
       <div
         style={{
@@ -93,19 +107,38 @@ export function BloqueFactura({
           Asociar una factura
         </button>
         <p className="texto-tenue" style={{ margin: '8px 0 0' }}>
-          Opcional. Si el reclamo es sobre algo facturado, al elegir la factura se
-          fija el cliente y se marcan los ítems con problema.
+          Opcional en esta categoría. Si el trabajo es sobre algo facturado, al
+          elegir la factura se fija el cliente y se marcan los artículos a
+          intervenir.
         </p>
       </div>
     );
   }
 
   return (
-    <BuscadorFactura
-      aplicando={aplicando}
-      alAplicar={alAplicar}
-      alCancelar={() => setAbierto(false)}
-    />
+    <>
+      {obligatoria && (
+        <div className="aviso aviso-alerta" style={{ marginBottom: 10 }}>
+          {nombreCategoria ? (
+            <>
+              La categoría <strong>{nombreCategoria}</strong> se trabaja sobre algo
+              facturado: hay que elegir la factura y marcar el artículo o los
+              artículos a intervenir antes de crear el ticket.
+            </>
+          ) : (
+            'Esta categoría exige partir de una factura: elige la factura y marca ' +
+            'los artículos a intervenir antes de crear el ticket.'
+          )}
+        </div>
+      )}
+
+      <BuscadorFactura
+        aplicando={aplicando}
+        alAplicar={alAplicar}
+        // Sin factura no hay ticket posible: cancelar no llevaria a ningun sitio.
+        alCancelar={obligatoria ? null : () => setAbierto(false)}
+      />
+    </>
   );
 }
 
@@ -134,7 +167,8 @@ function BuscadorFactura({
 }: {
   aplicando: boolean;
   alAplicar: (datos: ReclamoFactura) => void;
-  alCancelar: () => void;
+  /** Nulo cuando la factura es obligatoria: no hay nada a lo que volver. */
+  alCancelar: (() => void) | null;
 }) {
   const inicial = rangoPorDefecto();
 
@@ -237,9 +271,11 @@ function BuscadorFactura({
     >
       <div className="fila-espaciada" style={{ marginBottom: 10 }}>
         <strong>Asociar una factura</strong>
-        <button type="button" className="boton-texto" onClick={alCancelar}>
-          Cancelar
-        </button>
+        {alCancelar && (
+          <button type="button" className="boton-texto" onClick={alCancelar}>
+            Cancelar
+          </button>
+        )}
       </div>
 
       <div
@@ -384,7 +420,7 @@ function BuscadorFactura({
                   <th>Código</th>
                   <th>Descripción</th>
                   <th style={{ textAlign: 'right' }}>Cant.</th>
-                  <th style={{ width: 210 }}>Problema</th>
+                  <th style={{ width: 210 }}>A intervenir</th>
                 </tr>
               </thead>
               <tbody>
@@ -419,7 +455,7 @@ function BuscadorFactura({
                               min={0.0001}
                               max={linea.cantidad}
                               step="any"
-                              title="Unidades con problema"
+                              title="Unidades a intervenir"
                               style={{ width: 62 }}
                             />
                             <input
@@ -429,7 +465,7 @@ function BuscadorFactura({
                                   detalle: evento.target.value,
                                 })
                               }
-                              placeholder="Qué le pasa"
+                              placeholder="Falla o trabajo a realizar"
                               maxLength={1000}
                             />
                           </div>
@@ -455,7 +491,7 @@ function BuscadorFactura({
             >
               {aplicando
                 ? 'Aplicando...'
-                : `Usar esta factura (${marcados.size} ítem${
+                : `Usar esta factura (${marcados.size} artículo${
                     marcados.size === 1 ? '' : 's'
                   })`}
             </button>

@@ -179,15 +179,67 @@ async function sembrarUbicaciones(): Promise<CatalogoUbicaciones> {
   return { ciudades, sucursales };
 }
 
+/**
+ * Categorias de ticket.
+ *
+ * `exigeFactura` divide el catalogo en dos grupos, y la division no es
+ * decorativa: con la marca encendida el ticket NO se puede crear sin una factura
+ * del ERP y sus articulos seleccionados.
+ *
+ *  - Encendida en el trabajo que se hace SOBRE algo vendido (mantenimiento,
+ *    garantia, instalacion): sin la factura no se sabe que equipo es, que se le
+ *    cobro ni si sigue cubierto.
+ *  - Apagada en lo que no nace de una venta (accesos, capacitacion, una consulta
+ *    de red): exigirles factura los volveria imposibles de registrar.
+ */
 async function sembrarCategorias(): Promise<Map<string, CategoriaTicket>> {
   const definiciones = [
-    { nombre: 'Hardware', descripcion: 'Equipos, impresoras y perifericos.' },
-    { nombre: 'Software', descripcion: 'Errores y comportamiento de las aplicaciones.' },
-    { nombre: 'Redes', descripcion: 'Conectividad, VPN y enlaces.' },
-    { nombre: 'Accesos', descripcion: 'Altas, bajas y permisos de usuarios.' },
-    { nombre: 'Facturacion', descripcion: 'Emision de comprobantes y cobranza.' },
-    { nombre: 'Capacitacion', descripcion: 'Sesiones de formacion y material.' },
-    { nombre: 'Infraestructura', descripcion: 'Servidores, respaldos y servicios base.' },
+    {
+      nombre: 'Mantenimiento',
+      descripcion: 'Mantenimiento de equipos facturados. Exige la factura de venta.',
+      exigeFactura: true,
+    },
+    {
+      nombre: 'Garantia',
+      descripcion: 'Reclamo por falla de un equipo en garantia. Exige la factura.',
+      exigeFactura: true,
+    },
+    {
+      nombre: 'Instalacion',
+      descripcion: 'Instalacion y puesta en marcha de lo vendido. Exige la factura.',
+      exigeFactura: true,
+    },
+    {
+      nombre: 'Hardware',
+      descripcion: 'Equipos, impresoras y perifericos.',
+      exigeFactura: false,
+    },
+    {
+      nombre: 'Software',
+      descripcion: 'Errores y comportamiento de las aplicaciones.',
+      exigeFactura: false,
+    },
+    { nombre: 'Redes', descripcion: 'Conectividad, VPN y enlaces.', exigeFactura: false },
+    {
+      nombre: 'Accesos',
+      descripcion: 'Altas, bajas y permisos de usuarios.',
+      exigeFactura: false,
+    },
+    {
+      nombre: 'Facturacion',
+      descripcion: 'Emision de comprobantes y cobranza.',
+      exigeFactura: false,
+    },
+    {
+      nombre: 'Capacitacion',
+      descripcion: 'Sesiones de formacion y material.',
+      exigeFactura: false,
+    },
+    {
+      nombre: 'Infraestructura',
+      descripcion: 'Servidores, respaldos y servicios base.',
+      exigeFactura: false,
+    },
   ];
 
   const indice = new Map<string, CategoriaTicket>();
@@ -195,7 +247,12 @@ async function sembrarCategorias(): Promise<Map<string, CategoriaTicket>> {
   for (const definicion of definiciones) {
     const categoria = await prisma.categoriaTicket.upsert({
       where: { nombre: definicion.nombre },
-      update: { descripcion: definicion.descripcion },
+      // `exigeFactura` se reafirma en cada siembra: es parte de la definicion del
+      // catalogo, no una preferencia que se ajuste a mano y haya que respetar.
+      update: {
+        descripcion: definicion.descripcion,
+        exigeFactura: definicion.exigeFactura,
+      },
       create: definicion,
     });
 

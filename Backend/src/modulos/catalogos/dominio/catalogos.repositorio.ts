@@ -28,6 +28,8 @@ export interface DatosSucursal {
 export interface DatosCategoria {
   nombre: string;
   descripcion?: string | null;
+  /** Si los tickets de esta categoria obligan a partir de una factura del ERP. */
+  exigeFactura?: boolean;
 }
 
 /**
@@ -59,6 +61,14 @@ export interface CatalogosRepositorio {
   listarCategorias(soloActivas: boolean): Promise<CategoriaTicket[]>;
   buscarCategoriaPorId(id: string): Promise<CategoriaTicket | null>;
   crearCategoria(datos: DatosCategoria): Promise<CategoriaTicket>;
+  existeCategoria(nombre: string): Promise<boolean>;
+  /** Cambia el nombre, la descripcion, el estado o la exigencia de factura. */
+  actualizarCategoria(
+    id: string,
+    datos: Partial<DatosCategoria> & { activa?: boolean },
+  ): Promise<CategoriaTicket>;
+  /** Cuantos tickets de esta categoria no tienen ningun item de factura. */
+  contarTicketsSinFactura(categoriaId: string): Promise<number>;
 
   /** Politica vigente para una prioridad. Es la que se asocia a los tickets nuevos. */
   buscarPoliticaVigente(prioridad: PrioridadTicket): Promise<PoliticaSla | null>;
